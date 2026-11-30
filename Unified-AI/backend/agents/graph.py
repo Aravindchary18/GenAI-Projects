@@ -33,6 +33,7 @@ from agents.specialists import (
 )
 
 from agents.state import AssistantState
+from security.assistant_auth import authenticated_identity, default_owner_id
 
 
 _CHECKPOINTER_LOCK = threading.RLock()
@@ -302,6 +303,7 @@ def invoke_assistant(
     selected_document_ids: list[str] | None = None,
     automation_request: dict[str, Any] | None = None,
     thread_id: str | None = None,
+    owner_id: str | None = None,
 ) -> dict[str, Any]:
     """Start an assistant task."""
 
@@ -332,10 +334,12 @@ def invoke_assistant(
             )
 
     resolved_thread = thread_id or str(uuid.uuid4())
+    resolved_owner = owner_id or default_owner_id()
 
     initial: AssistantState = {
 
         "workflow_id": "UNIFIED_AI_PERSONAL_ASSISTANT",
+        "owner_id": resolved_owner,
 
         "request_id": str(uuid.uuid4()),
 
@@ -376,10 +380,11 @@ def invoke_assistant(
         "recursion_limit": 50,
     }
 
-    result = build_assistant_graph().invoke(
-        initial,
-        config=config,
-    )
+    with authenticated_identity(resolved_owner):
+        result = build_assistant_graph().invoke(
+            initial,
+            config=config,
+        )
 
     return {
         "thread_id": resolved_thread,
@@ -391,6 +396,7 @@ def resume_assistant(
     thread_id: str,
     *,
     acknowledgement: Any = None,
+    owner_id: str | None = None,
 ) -> dict[str, Any]:
     """Resume a paused task; acknowledgement does not grant approval."""
 
@@ -406,16 +412,17 @@ def resume_assistant(
         "recursion_limit": 50,
     }
 
-    result = build_assistant_graph().invoke(
-        Command(
-            resume=(
-                acknowledgement
-                if acknowledgement is not None
-                else {"acknowledged": True}
-            )
-        ),
-        config=config,
-    )
+    with authenticated_identity(owner_id or default_owner_id()):
+        result = build_assistant_graph().invoke(
+            Command(
+                resume=(
+                    acknowledgement
+                    if acknowledgement is not None
+                    else {"acknowledged": True}
+                )
+            ),
+            config=config,
+        )
 
     return {
         "thread_id": thread_id,

@@ -9,7 +9,9 @@ from typing import Sequence, Union
 
 from rank_bm25 import BM25Okapi
 from qdrant_client import QdrantClient
-from qdrant_client.models import Filter, FieldCondition, MatchValue
+from qdrant_client.models import FieldCondition, MatchValue
+from security.assistant_auth import current_owner_id
+from security.document_access import document_filter
 
 COLLECTION_NAME = "documents"
 DOCUMENT_ID_FIELD = "document_id"
@@ -26,7 +28,7 @@ qdrant = QdrantClient(url=qdrant_url, timeout=30)
 
 # Cache entries hold (Qdrant points, BM25Okapi index). The bounded LRU avoids
 # rebuilding the same corpus on every question without allowing unlimited growth.
-_INDEX_CACHE: OrderedDict[str, tuple[list, BM25Okapi]] = OrderedDict()
+_INDEX_CACHE: OrderedDict[tuple[str, str], tuple[list, BM25Okapi]] = OrderedDict()
 _CACHE_LOCK = RLock()
 DocumentIds = Union[str, Sequence[str]]
 
@@ -48,17 +50,22 @@ def _tokenize(text: str) -> list[str]:
     return re.findall(r"[\w'-]+", (text or "").casefold(), flags=re.UNICODE)
 
 
-def _load_document_index(document_id: str) -> tuple[list, BM25Okapi] | None:
+def _load_document_index(
+    document_id: str,
+    owner_id: str,
+) -> tuple[list, BM25Okapi] | None:
     
     with _CACHE_LOCK:
-        cached = _INDEX_CACHE.get(document_id)
+        cache_key = (owner_id, document_id)
+        cached = _INDEX_CACHE.get(cache_key)
         if cached is not None:
-            _INDEX_CACHE.move_to_end(document_id)
+            _INDEX_CACHE.move_to_end(cache_key)
             return cached
 
         all_points: list = []
         offset = None
-        query_filter = Filter(
+        query_filter = document_filter(
+            owner_id,
             must=[
                 FieldCondition(
                     key=DOCUMENT_ID_FIELD,
@@ -94,8 +101,8 @@ def _load_document_index(document_id: str) -> tuple[list, BM25Okapi] | None:
         ]
         index = BM25Okapi(tokenized_corpus)
         entry = (usable_points, index)
-        _INDEX_CACHE[document_id] = entry
-        _INDEX_CACHE.move_to_end(document_id)
+        _INDEX_CACHE[cache_key] = entry
+        _INDEX_CACHE.move_to_end(cache_key)
 
         while len(_INDEX_CACHE) > MAX_CACHED_DOCUMENTS:
             _INDEX_CACHE.popitem(last=False)
@@ -104,8 +111,13 @@ def _load_document_index(document_id: str) -> tuple[list, BM25Okapi] | None:
 
 
 
-def _search_one_document(query: str, document_id: str, top_R: int) -> list:
-    entry = _load_document_index(document_id)
+def _search_one_document(
+    query: str,
+    document_id: str,
+    top_R: int,
+    owner_id: str,
+) -> list:
+    entry = _load_document_index(document_id, owner_id)
     if entry is None:
         return []
     points, index = entry
@@ -129,12 +141,17 @@ def bm25_search(que: str, document_id: DocumentIds, top_R: int = 10) -> list:
         raise ValueError("top_R must be a positive integer.")
 
     document_ids = normalize_document_ids(document_id)
+    owner_id = current_owner_id()
     if len(document_ids) == 1:
-        return _search_one_document(que, document_ids[0], top_R)
+        return _search_one_document(
+            que, document_ids[0], top_R, owner_id
+        )
 
     fused: dict[str, dict] = {}
     for doc_id in document_ids:
-        ranked_points = _search_one_document(que, doc_id, top_R)
+        ranked_points = _search_one_document(
+            que, doc_id, top_R, owner_id
+        )
         for rank, point in enumerate(ranked_points, start=1):
             point_id = str(point.id)
             item = fused.setdefault(

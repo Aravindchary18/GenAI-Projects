@@ -93,7 +93,7 @@ The retrieval pipeline combines two complementary search methods:
 - **Reranking:** `BAAI/bge-reranker-base` scores retrieved candidates based on query-document relevance.
 - **Context selection:** The top 5 reranked chunks are passed to the generation model.
 
-Document-level filtering uses metadata such as `user_id` and `document_id`.
+Document-level filtering uses owner and document identifiers in Qdrant payloads.
 
 ### LLM Generation
 
@@ -206,6 +206,14 @@ The project includes lightweight evaluation scripts for RAG and web-agent workfl
 | POST | `/career_mentor/analyze` | Analyze a resume |
 | POST | `/career_mentor/skill-gap` | Compare resume against a job description |
 | POST | `/career_mentor/roadmap` | Generate a personalized career roadmap |
+
+### Document ownership and authenticated access
+
+The `/upload` and `/chat` endpoints require the `X-Assistant-Token` credential. The Streamlit UI also accepts a user-specific token. The backend maps authenticated tokens to stable owner IDs; it ignores arbitrary user-ID headers. The same identity scopes document upload, MCP listing/search and dense/BM25 retrieval.
+
+For existing single-user deployments, keep `ASSISTANT_API_TOKEN` and optionally set a stable `ASSISTANT_OWNER_ID` (defaults to `local-user`). For multiple users, configure `ASSISTANT_API_TOKENS` as a JSON object mapping each random token (at least 32 characters) to a stable owner ID, for example `{"replace-with-a-random-token-of-32-or-more-chars":"user-a"}`. When this mapping is set, only its tokens are accepted. Keep token values in the backend environment or secret store; never place them in source control or logs.
+
+Owner-less documents from older single-user data remain available only in single-user mode. In multi-user mode they are hidden until an administrator assigns ownership after verifying who owns them.
 
 ## 6. Technology Stack
 

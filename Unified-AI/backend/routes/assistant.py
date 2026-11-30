@@ -7,12 +7,15 @@ from typing import Any, Callable
 from fastapi import APIRouter, Depends, HTTPException, Path, status
 
 from schemas.assistant_schemas import AssistantResumeRequest, AssistantTaskRequest
-from security.assistant_auth import require_assistant_token
+from security.assistant_auth import (
+    authenticated_identity,
+    default_owner_id,
+    require_assistant_token,
+)
 
 router = APIRouter(
     prefix="/assistant/tasks",
     tags=["assistant workflow"],
-    dependencies=[Depends(require_assistant_token)],
 )
 
 _THREAD_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
@@ -77,16 +80,21 @@ def _workflow_error(exc: Exception) -> HTTPException:
 
 
 @router.post("", status_code=status.HTTP_202_ACCEPTED)
-def start_assistant_task(request: AssistantTaskRequest) -> dict[str, Any]:
+def start_assistant_task(
+    request: AssistantTaskRequest,
+    owner_id: str = Depends(require_assistant_token),
+) -> dict[str, Any]:
     """Start a new task and return its thread ID and latest workflow state."""
     invoke_assistant, _, _ = _load_graph_functions()
     try:
         automation = request.automation_request.model_dump() if request.automation_request else None
-        result = invoke_assistant(
-            request.user_request,
-            selected_document_ids=request.selected_document_ids,
-            automation_request=automation,
-        )
+        with authenticated_identity(owner_id):
+            result = invoke_assistant(
+                request.user_request,
+                selected_document_ids=request.selected_document_ids,
+                automation_request=automation,
+                owner_id=owner_id,
+            )
         return _public_task(result)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -95,13 +103,18 @@ def start_assistant_task(request: AssistantTaskRequest) -> dict[str, Any]:
 
 
 @router.get("/{thread_id}")
-def read_assistant_task(thread_id: str) -> dict[str, Any]:
+def read_assistant_task(
+    thread_id: str,
+    owner_id: str = Depends(require_assistant_token),
+) -> dict[str, Any]:
     """Read the latest checkpoint for a known task in this single-owner deployment."""
     resolved = _thread_id(thread_id)
     _, get_assistant_state, _ = _load_graph_functions()
     try:
         state = get_assistant_state(resolved)
         if state is None:
+            raise HTTPException(status_code=404, detail="Assistant task not found.")
+        if state.get("owner_id", default_owner_id()) != owner_id:
             raise HTTPException(status_code=404, detail="Assistant task not found.")
         return _public_task(state, resolved)
     except HTTPException:
@@ -114,16 +127,24 @@ def read_assistant_task(thread_id: str) -> dict[str, Any]:
 def resume_assistant_task(
     thread_id: str,
     request: AssistantResumeRequest,
+    owner_id: str = Depends(require_assistant_token),
 ) -> dict[str, Any]:
     """Resume the same checkpoint; the graph re-checks the approval database."""
     resolved = _thread_id(thread_id)
-    _, _, resume_assistant = _load_graph_functions()
+    _, get_assistant_state, resume_assistant = _load_graph_functions()
     try:
-        result = resume_assistant(
-            resolved,
-            acknowledgement=request.acknowledgement or {"acknowledged": True},
-        )
+        state = get_assistant_state(resolved)
+        if state is None or state.get("owner_id", default_owner_id()) != owner_id:
+            raise HTTPException(status_code=404, detail="Assistant task not found.")
+        with authenticated_identity(owner_id):
+            result = resume_assistant(
+                resolved,
+                acknowledgement=request.acknowledgement or {"acknowledged": True},
+                owner_id=owner_id,
+            )
         return _public_task(result, resolved)
+    except HTTPException:
+        raise
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:

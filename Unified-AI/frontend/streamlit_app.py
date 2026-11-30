@@ -30,6 +30,12 @@ def backend_url(path: str) -> str:
 def assistant_token() -> str:
     """Read the server-side assistant API token."""
 
+    session_token = str(
+        st.session_state.get("workspace_access_token", "")
+    ).strip()
+    if session_token:
+        return session_token
+
     token = os.getenv("ASSISTANT_API_TOKEN", "").strip()
 
     if not token:
@@ -90,6 +96,7 @@ def get_rag_ans(ques: str, doc_id: str) -> str:
 
     response = requests.post(
         backend_url("chat"),
+        headers=assistant_headers(),
         json={
             "question": ques,
             "document_id": doc_id
@@ -112,6 +119,7 @@ def get_rag_ans(ques: str, doc_id: str) -> str:
             output.markdown(answer)
 
     return answer
+
 
 
 def render_assistant_task(
@@ -257,6 +265,16 @@ def decide_and_resume_task(
 st.set_page_config(
     page_title="Unified AI",
     layout="wide",
+)
+
+st.sidebar.text_input(
+    "Workspace access token (optional)",
+    type="password",
+    key="workspace_access_token",
+    help=(
+        "Use a user-specific token when the backend is configured "
+        "with multiple assistant identities."
+    ),
 )
 
 st.title("Unified AI")
@@ -553,6 +571,7 @@ with tab_chat:
 
                 response = requests.post(
                     backend_url("upload"),
+                    headers=assistant_headers(),
                     files=files,
                     timeout=REQUEST_TIMEOUT,
                 )

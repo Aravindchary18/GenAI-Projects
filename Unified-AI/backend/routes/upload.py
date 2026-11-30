@@ -2,6 +2,7 @@ from fastapi import (
     APIRouter,
     UploadFile,
     File,
+    Depends,
     HTTPException,
 )
 
@@ -21,6 +22,7 @@ from utils.chunking import get_text_splitter
 from services.embedding_service import generate_embeddings
 
 from utils.logging_utils import log_latency
+from security.assistant_auth import require_assistant_token
 
 import uuid
 
@@ -29,7 +31,10 @@ import os
 router=APIRouter()
 
 qdrant = QdrantClient(
-    url="http://qdrant:6333"
+    url=os.getenv(
+        "QDRANT_URL",
+        "http://localhost:6333" if os.name == "nt" else "http://qdrant:6333",
+    )
 )
 
 COLLECTION_NAME="documents"
@@ -49,7 +54,10 @@ os.makedirs("uploads",
 
 @router.post("/upload")
 @log_latency
-async def upload_file(file:UploadFile=File(...)):
+async def upload_file(
+    file: UploadFile = File(...),
+    owner_id: str = Depends(require_assistant_token),
+):
 
     try:
 
@@ -111,6 +119,7 @@ async def upload_file(file:UploadFile=File(...)):
                         "text":chunk,
                         "source":file.filename,
                         'document_id':document_id,
+                        "owner_id":owner_id,
                         "chunk_index":idx
 
                     }

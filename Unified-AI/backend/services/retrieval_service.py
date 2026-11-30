@@ -14,12 +14,17 @@ from qdrant_client.models import (
 )
 
 import os
+from security.assistant_auth import current_owner_id
+from security.document_access import document_filter
 
 # ==========================================
 # CONNECT TO QDRANT VECTOR DATABASE
 # ==========================================
 
-qdrant_url = "http://localhost:6333" if os.name=="nt" else "http://qdrant:6333"
+qdrant_url = os.getenv(
+    "QDRANT_URL",
+    "http://localhost:6333" if os.name == "nt" else "http://qdrant:6333",
+)
 
 qdrant = QdrantClient(
     url=qdrant_url 
@@ -45,6 +50,7 @@ def retrieve(query,document_id,top_k=5):
                      if isinstance(document_id, str)
                      else MatchAny(any=document_id)
       )
+      owner_id = current_owner_id()
       results = qdrant.query_points(
             collection_name=COLLECTION_NAME,
 
@@ -52,14 +58,14 @@ def retrieve(query,document_id,top_k=5):
 
             
 
-            query_filter = Filter(
+            query_filter = document_filter(
+               owner_id,
                must=[
                   FieldCondition(
                      key="document_id",
-
                      match=document_match
                   )
-               ]
+               ],
             ),
 
             limit=top_k
