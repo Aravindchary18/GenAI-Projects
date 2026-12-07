@@ -30,6 +30,10 @@ langchain
 
 langgraph
 
+mcp
+
+rapidfuzz
+
 httpx
 
 playwright

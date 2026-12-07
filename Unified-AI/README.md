@@ -281,6 +281,18 @@ This project explores practical engineering challenges in building LLM-powered a
 - Exposing AI workflows through structured REST APIs and streaming responses.
 - Evaluating model behavior using repeatable test cases.
 
+## Multilingual Helpdesk
+
+The helpdesk accepts requests in Hindi, Bangla, and English and collects them for manual employee follow-up. It does not generate customer answers or use document retrieval. The existing LLM (including its configured fallback) receives a classification-only prompt and returns the language and one permitted problem type as JSON. Python validates both fields, maps the type through `ROUTES` in `backend/services/helpdesk_service.py`, and stores the original question, language, problem type, assigned employee, open status, and creation time in the shared SQLite database (`UNIFIED_AI_DB_PATH`, default `cache.db`). The API returns a submission confirmation and ticket reference only.
+
+The initial categories are `account_access`, `technical`, `billing`, and `general`. Their assignee values are explicit placeholders; replace them in `ROUTES` with the appropriate employee names before deployment. The API is `POST /assistant/tasks/helpdesk` and uses the existing `X-Assistant-Token` authentication.
+
+### Clean installation and running
+
+Install the backend and frontend dependencies from their respective directories with `python -m pip install -r requirements.txt`. Configure the existing LLM credentials/fallback and `ASSISTANT_API_TOKEN` in the backend environment, then set `FASTAPI_URL` and the matching token in the frontend environment. Start the backend from `backend/` with `uvicorn main:app --host 0.0.0.0 --port 8000`; start the frontend from `frontend/` with `streamlit run streamlit_app.py`.
+
+Run the focused tests from `backend/` with `python -m unittest evals.tests.test_helpdesk_routing`. The tests mock the LLM and use a temporary SQLite file.
+
 ---
 
 **Built as a hands-on Applied AI engineering project focused on RAG systems, LLM applications, retrieval pipelines, and agentic workflows.**

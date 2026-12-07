@@ -1,13 +1,17 @@
 import sqlite3
 import json 
 import  numpy as np 
+from functools import lru_cache
 from typing import Optional
 from sentence_transformers import SentenceTransformer
 
 CACHE_DB_PATH = "cache.db"
 SIMILARITY_THRESHOLD = 0.85
 
-model = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
+@lru_cache(maxsize=1)
+def _model():
+    """Load the cache embedding model only when semantic caching is used."""
+    return SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
 
 def create_cache_db():
     with sqlite3.connect(
@@ -27,7 +31,7 @@ CREATE TABLE IF NOT EXISTS cache (
         conn.commit()
 
 def embed_question(question:str)->list:
-    vector = model.encode(
+    vector = _model().encode(
         [question],
         normalize_embeddings=True
     )[0]
