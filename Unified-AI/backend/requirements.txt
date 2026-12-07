@@ -29,6 +29,7 @@ python-dotenv
 langchain
 
 langgraph
+langgraph-checkpoint-sqlite
 
 mcp
 

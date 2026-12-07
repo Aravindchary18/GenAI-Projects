@@ -283,15 +283,56 @@ This project explores practical engineering challenges in building LLM-powered a
 
 ## Multilingual Helpdesk
 
-The helpdesk accepts requests in Hindi, Bangla, and English and collects them for manual employee follow-up. It does not generate customer answers or use document retrieval. The existing LLM (including its configured fallback) receives a classification-only prompt and returns the language and one permitted problem type as JSON. Python validates both fields, maps the type through `ROUTES` in `backend/services/helpdesk_service.py`, and stores the original question, language, problem type, assigned employee, open status, and creation time in the shared SQLite database (`UNIFIED_AI_DB_PATH`, default `cache.db`). The API returns a submission confirmation and ticket reference only.
+The helpdesk accepts Hindi, Bangla, and English requests for manual follow-up. It does not generate customer answers or use document retrieval. The existing LLM and fallback receive a classification-only prompt and return the language and one permitted problem type as JSON. Python validates that result and maps the category through `ROUTES` in `backend/services/helpdesk_service.py` to a routing destination.
 
-The initial categories are `account_access`, `technical`, `billing`, and `general`. Their assignee values are explicit placeholders; replace them in `ROUTES` with the appropriate employee names before deployment. The API is `POST /assistant/tasks/helpdesk` and uses the existing `X-Assistant-Token` authentication.
+The categories are `account_access`, `technical`, `billing`, and `general`. The default destinations are category queue identifiers; they are not employee names or employee records. During deployment, configure the actual employee assignment using the organization's employee directory. SQLite stores the original question, language, category (`problem_type`), routing destination, ticket ID, open status, and creation timestamp. The authenticated API is `POST /assistant/tasks/helpdesk`; its confirmation includes the ticket ID, status, language, category, and routing destination.
 
-### Clean installation and running
+### Clean installation and local startup
 
-Install the backend and frontend dependencies from their respective directories with `python -m pip install -r requirements.txt`. Configure the existing LLM credentials/fallback and `ASSISTANT_API_TOKEN` in the backend environment, then set `FASTAPI_URL` and the matching token in the frontend environment. Start the backend from `backend/` with `uvicorn main:app --host 0.0.0.0 --port 8000`; start the frontend from `frontend/` with `streamlit run streamlit_app.py`.
+Requirements: Python 3.11, an Ollama installation, a BharatCode API key, and a Tavily API key. No `.env` file or SQLite database is included. Set secrets in each shell's environment; do not commit them. The app imports its existing web-search tool at startup, so `TAVILY_AKEY` must be set even if you only plan to use the helpdesk. The configured local Ollama model (`qwen2.5-coder:3b-instruct`) is the fallback and must be available before starting the backend.
 
-Run the focused tests from `backend/` with `python -m unittest evals.tests.test_helpdesk_routing`. The tests mock the LLM and use a temporary SQLite file.
+Install Ollama from the [official download page](https://ollama.com/download). Start its service in a separate terminal with `ollama serve` if it is not already running, then download the configured fallback model:
+
+```powershell
+ollama pull qwen2.5-coder:3b-instruct
+```
+
+The backend initializes this fallback at import time, so the Ollama service and model must be ready before FastAPI starts.
+
+On Windows PowerShell, from the repository root:
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r backend\requirements.txt
+python -m pip install -r frontend\requirements.txt
+python -m pip check
+```
+
+In a backend PowerShell window, configure the existing LLM credential and a random assistant token of at least 32 characters, then start FastAPI:
+
+```powershell
+$env:bharat_akey = "<your BharatCode API key>"
+$env:TAVILY_AKEY = "<your Tavily API key>"
+$env:ASSISTANT_API_TOKEN = "<random token, at least 32 characters>"
+Set-Location backend
+uvicorn main:app --host 127.0.0.1 --port 8000
+```
+
+In a second PowerShell window opened at the repository root, activate the same `.venv`, set the same token and the local backend URL, then start Streamlit:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+$env:ASSISTANT_API_TOKEN = "<same random token>"
+$env:FASTAPI_URL = "http://127.0.0.1:8000"
+Set-Location frontend
+streamlit run streamlit_app.py
+```
+
+Open the Streamlit address shown in its output and use the Helpdesk tab. For Bash, create/activate the venv with `python3.11 -m venv .venv` and `source .venv/bin/activate`, use `/` in dependency paths, and export `bharat_akey`, `TAVILY_AKEY`, and `ASSISTANT_API_TOKEN` in the backend shell, and `FASTAPI_URL` plus `ASSISTANT_API_TOKEN` in the frontend shell before running `uvicorn main:app --host 127.0.0.1 --port 8000` from `backend/` and `streamlit run streamlit_app.py` from `frontend/`.
+
+Run the focused mocked-LLM tests from `backend/` with `python -m unittest evals.tests.test_helpdesk_routing`. They use a temporary SQLite database and do not require provider credentials.
 
 ---
 

@@ -1004,7 +1004,7 @@ with tab_helpdesk:
     st.subheader("Multilingual Helpdesk")
     st.write(
         "Submit a request in Hindi, Bangla, or English. It will be classified "
-        "and routed to an employee for a manual response."
+        "and routed to the configured support destination for manual follow-up."
     )
     helpdesk_question = st.text_area(
         "How can we help?",
@@ -1020,8 +1020,15 @@ with tab_helpdesk:
                     "POST", "/assistant/tasks/helpdesk",
                     payload={"question": helpdesk_question},
                 )
-                st.success(result.get("message", "Request submitted for employee review."))
+                st.success(result.get("message", "Your request was submitted for review."))
                 st.write(f"**Reference ID:** {result.get('ticket_id', 'Unavailable')}")
+                st.write(f"**Status:** {result.get('status', 'Unavailable')}")
+                st.write(f"**Language:** {result.get('language', 'Unavailable')}")
+                st.write(f"**Category:** {result.get('problem_type', 'Unavailable')}")
+                st.write(
+                    "**Routing destination:** "
+                    f"{result.get('routing_destination', 'Unavailable')}"
+                )
             except requests.HTTPError as exc:
                 detail = exc.response.text[:1500] if exc.response is not None else ""
                 st.error(f"Helpdesk submission failed: {exc}. {detail}")

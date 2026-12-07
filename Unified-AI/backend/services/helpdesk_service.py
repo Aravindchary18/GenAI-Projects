@@ -7,12 +7,13 @@ from typing import Any
 from services.assistant_llm import get_assistant_chat_model
 from services.assistant_store import database_connection
 
-# Replace these explicit placeholders with the team's real assignees.
+# These category-based destinations are routing keys, not employee records.
+# Configure their real recipients from the organization's directory at deployment.
 ROUTES = {
-    "account_access": "[Assign account access employee]",
-    "technical": "[Assign technical support employee]",
-    "billing": "[Assign billing employee]",
-    "general": "[Assign general support employee]",
+    "account_access": "account_access_queue",
+    "technical": "technical_queue",
+    "billing": "billing_queue",
+    "general": "general_queue",
 }
 
 LANGUAGE_ALIASES = {
@@ -28,13 +29,14 @@ LANGUAGE_ALIASES = {
 def classification_prompt(question: str) -> str:
     categories = ", ".join(ROUTES)
     return (
-        "Classify this customer help request for employee routing. Do not answer, "
+        "Classify this customer help request for routing. Do not answer, "
         "solve, or otherwise respond to the customer. Detect its language and "
         "return one canonical value: hindi, bangla, or english (Bangla may also "
         "be called Bengali). Select exactly one problem_type from these "
         f"permitted categories: {categories}. Return only a JSON object with "
         'exactly these fields: {"language":"...","problem_type":"..."}. '
-        "Do not include an employee name.\nCustomer request:\n" + question
+        "Do not identify or assign an employee. Python assigns the destination. "
+        "\nCustomer request:\n" + question
     )
 
 
@@ -76,7 +78,7 @@ def classify_request(question: str, *, llm: Any | None = None) -> dict[str, str]
 def submit_help_request(question: str, *, db_path: str | None = None,
                         llm: Any | None = None) -> dict[str, str]:
     classification = classify_request(question, llm=llm)
-    employee = ROUTES[classification["problem_type"]]
+    routing_destination = ROUTES[classification["problem_type"]]
     ticket_id = str(uuid.uuid4())
     with database_connection(db_path, immediate=True) as connection:
         connection.execute(
@@ -85,21 +87,39 @@ def submit_help_request(question: str, *, db_path: str | None = None,
                 question TEXT NOT NULL,
                 language TEXT NOT NULL,
                 problem_type TEXT NOT NULL,
-                assigned_employee TEXT NOT NULL,
+                routing_destination TEXT NOT NULL,
                 status TEXT NOT NULL DEFAULT 'open',
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )"""
         )
+        columns = {
+            row["name"]
+            for row in connection.execute("PRAGMA table_info(helpdesk_requests)")
+        }
+        if "assigned_employee" in columns and "routing_destination" not in columns:
+            connection.execute(
+                "ALTER TABLE helpdesk_requests RENAME COLUMN assigned_employee TO routing_destination"
+            )
+            existing = connection.execute(
+                "SELECT ticket_id, problem_type FROM helpdesk_requests"
+            ).fetchall()
+            for row in existing:
+                destination = ROUTES.get(row["problem_type"])
+                if destination:
+                    connection.execute(
+                        "UPDATE helpdesk_requests SET routing_destination = ? WHERE ticket_id = ?",
+                        (destination, row["ticket_id"]),
+                    )
         connection.execute(
             """INSERT INTO helpdesk_requests
-               (ticket_id, question, language, problem_type, assigned_employee, status)
+               (ticket_id, question, language, problem_type, routing_destination, status)
                VALUES (?, ?, ?, ?, ?, 'open')""",
             (ticket_id, question, classification["language"],
-             classification["problem_type"], employee),
+             classification["problem_type"], routing_destination),
         )
     return {
         "ticket_id": ticket_id,
         "status": "open",
         **classification,
-        "assigned_employee": employee,
+        "routing_destination": routing_destination,
     }

@@ -39,7 +39,10 @@ def create_helpdesk_request(
         return {
             "ticket_id": saved["ticket_id"],
             "status": saved["status"],
-            "message": "Your request was submitted for employee review.",
+            "language": saved["language"],
+            "problem_type": saved["problem_type"],
+            "routing_destination": saved["routing_destination"],
+            "message": "Your request was submitted for review.",
         }
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
