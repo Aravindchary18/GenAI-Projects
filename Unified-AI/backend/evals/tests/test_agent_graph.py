@@ -26,6 +26,8 @@ TOOL_NAMES = {
     "search_uploaded_documents",
     "create_gmail_draft",
     "send_gmail_draft_after_approval",
+    "remember_user_fact",
+    "search_user_memory",
 }
 
 CATALOGUE = [
