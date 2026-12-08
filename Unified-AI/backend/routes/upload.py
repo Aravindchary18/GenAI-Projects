@@ -17,7 +17,7 @@ router = APIRouter()
 
 # Native Python uses localhost on every OS. Docker Compose overrides this
 # inside the backend container with http://qdrant:6333.
-qdrant = QdrantClient(url=os.getenv("QDRANT_URL", "http://localhost:6333"))
+qdrant = QdrantClient(url=(os.getenv("QDRANT_URL") or "http://localhost:6333"))
 COLLECTION_NAME = "documents"
 
 
