@@ -79,12 +79,15 @@ def _safe_filename(value: str) -> str:
     return name[:120]
 
 
-async def _new_page():
+async def _new_page(*, allow_autoplay: bool = False):
     """Create a short-lived, isolated Chromium page and guard all requests."""
     from playwright.async_api import async_playwright
 
     playwright = await async_playwright().start()
-    browser = await playwright.chromium.launch(headless=True)
+    launch_options = {"headless": True}
+    if allow_autoplay:
+        launch_options["args"] = ["--autoplay-policy=no-user-gesture-required"]
+    browser = await playwright.chromium.launch(**launch_options)
     context_options = {
         "accept_downloads": True,
         # Context-level interception covers every page, including popups.
@@ -147,17 +150,34 @@ async def open_website(url: str) -> dict:
 
 async def play_youtube_video(url: str) -> dict:
     """Open a YouTube video and attempt muted autoplay in headless Chromium."""
+    from playwright.async_api import TimeoutError as PlaywrightTimeoutError
+
     safe_url = validate_public_url(url)
     host = urlparse(safe_url).hostname or ""
     if not (host == "youtu.be" or host == "youtube.com" or host.endswith(".youtube.com")):
         raise ValueError("Only YouTube video URLs are accepted by this tool.")
 
-    playwright, browser, context, page = await _new_page()
+    playwright, browser, context, page = await _new_page(allow_autoplay=True)
     try:
-        await page.goto(safe_url, wait_until="domcontentloaded", timeout=35000)
+        # YouTube's scripts keep loading after the main document is usable.
+        # Wait for the response commit here; wait for the player element below.
+        await page.goto(safe_url, wait_until="commit", timeout=35000)
         # YouTube may keep the player element hidden while its UI initializes;
         # waiting for visibility times out even though the video is attached.
-        await page.wait_for_selector("video", state="attached", timeout=20000)
+        try:
+            await page.wait_for_selector("video", state="attached", timeout=20000)
+        except PlaywrightTimeoutError:
+            return {
+                "url": page.url,
+                "title": (await page.title())[:300],
+                "player_available": False,
+                "playback_started": False,
+                "playback_persisted": False,
+                "note": (
+                    "The page did not expose a video player within 20 seconds. "
+                    "No playback occurred."
+                ),
+            }
         playback = await page.locator("video").first.evaluate(
             """async (video) => {
                 video.muted = true;
@@ -172,6 +192,7 @@ async def play_youtube_video(url: str) -> dict:
         return {
             "url": page.url,
             "title": (await page.title())[:300],
+            "player_available": True,
             "playback_started": bool(playback),
             "playback_persisted": False,
             "muted": True,
