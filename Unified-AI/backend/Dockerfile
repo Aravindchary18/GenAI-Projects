@@ -8,6 +8,9 @@ RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/wh
 
 RUN pip install --no-cache-dir -r requirements.txt
 
+# Install the Chromium runtime used by the isolated Playwright browser tools.
+RUN python -m playwright install --with-deps chromium
+
 RUN python -c "from huggingface_hub import snapshot_download; snapshot_download('BAAI/bge-reranker-base', local_dir='/models/bge-reranker-base')"
 
 COPY . .
