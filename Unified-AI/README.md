@@ -420,6 +420,7 @@ Install the backend and frontend dependencies:
 ```bash
 python -m pip install --upgrade pip
 python -m pip install -r backend/requirements.txt -r frontend/requirements.txt
+python -m playwright install chromium
 ```
 
 Start Qdrant and Ollama (for example, using the Compose services only):
