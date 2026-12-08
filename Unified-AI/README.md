@@ -281,7 +281,13 @@ This project explores practical engineering challenges in building LLM-powered a
 - Exposing AI workflows through structured REST APIs and streaming responses.
 - Evaluating model behavior using repeatable test cases.
 
-## 9. Installation
+## 9. Agent Workflows and Integrations
+
+The LangGraph assistant coordinates multi-step tasks using the available agent and specialist workflows. It discovers tools from the project's MCP server, validates tool availability and policy, and executes supported actions through MCP. Workflow state and checkpoints are persisted with SQLite so a task can be inspected and resumed.
+
+The MCP server exposes document and memory tools alongside browser and Gmail integrations. Browser automation supports constrained public-site operations. Gmail can create drafts, while sending a draft requires explicit approval for that specific action. These integrations are also available through the existing authenticated API routes.
+
+## 10. Installation
 
 ### Python
 
