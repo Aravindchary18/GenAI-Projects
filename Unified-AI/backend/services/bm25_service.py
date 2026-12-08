@@ -18,7 +18,7 @@ TEXT_FIELD = "text"
 SCROLL_PAGE_SIZE = 512
 MAX_CACHED_DOCUMENTS = 24
 RRF_K = 60
-qdrant_url = os.getenv("QDRANT_URL", "http://localhost:6333")
+qdrant_url = (os.getenv("QDRANT_URL") or "http://localhost:6333")
 qdrant = QdrantClient(url=qdrant_url, timeout=30)
 
 _INDEX_CACHE: OrderedDict[tuple[str, str], tuple[list, BM25Okapi]] = OrderedDict()
