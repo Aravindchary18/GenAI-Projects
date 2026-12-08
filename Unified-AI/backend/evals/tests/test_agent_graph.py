@@ -12,7 +12,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 
 import agents.graph as graph_module
 
-from agents.graph import invoke_assistant
+from agents.graph import get_assistant_state, invoke_assistant, resume_assistant
 from agents.llm_nodes import (
     route_after_llm,
     execute_mcp_tool_calls_node,
@@ -176,6 +176,57 @@ class AssistantGraphTests(unittest.TestCase):
             "three relevant developments",
             result["final_response"],
         )
+
+    def test_approval_pause_resumes_after_restart_and_checkpoint_persists(self):
+        from services.approval_service import decide_approval
+
+        thread_id = "approval-resume-persistence"
+        send_model = FakeChatModel(AIMessage(
+            content="",
+            tool_calls=[make_tool_call(
+                "send_gmail_draft_after_approval",
+                {"draft_id": "draft-resume-123"},
+                "send-resume-call",
+            )],
+        ))
+        with mock_llm_environment(send_model):
+            paused = invoke_assistant(
+                "Please send my Gmail draft.",
+                thread_id=thread_id,
+                owner_id="graph-test-owner",
+            )
+
+        self.assertEqual(paused["task_status"], "awaiting_approval")
+        approval_id = paused["pending_approval"]["approval_id"]
+        decide_approval(
+            approval_id,
+            decision="approved",
+            owner_id="graph-test-owner",
+            db_path=self.db_path,
+        )
+
+        final_model = FakeChatModel(AIMessage(
+            content="The approved draft was sent.",
+        ))
+        with mock_llm_environment(final_model) as execute_tool:
+            execute_tool.return_value = {"text": "Draft sent successfully."}
+            resumed = resume_assistant(
+                thread_id,
+                owner_id="graph-test-owner",
+            )
+
+        execute_tool.assert_called_once()
+        self.assertEqual(
+            execute_tool.call_args.kwargs["approval_id"], approval_id
+        )
+        self.assertEqual(resumed["task_status"], "completed")
+
+        graph_module._close_checkpoint_connection()
+        graph_module._CHECKPOINTER = None
+        graph_module._COMPILED_GRAPH = None
+        restored = get_assistant_state(thread_id)
+        self.assertEqual(restored["task_status"], "completed")
+        self.assertEqual(restored["final_response"], "The approved draft was sent.")
 
     # ---------------------------------------------------------
     # TEST 2: LLM performs multiple sequential MCP tool calls

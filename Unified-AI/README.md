@@ -10,6 +10,8 @@ The project focuses on building an extensible agent architecture that separates 
 
 ## Overview
 
+For Windows users, follow [Windows installation and launch](#windows-installation-and-launch). The PowerShell scripts are the simplest local workflow. Docker Compose remains available for a fully containerized setup.
+
 Traditional AI applications often implement individual capabilities as separate workflows. Unified AI Workspace takes a different approach: a single assistant can understand a request, select the appropriate tools, execute multiple operations, inspect their results, and formulate a response.
 
 For example, a user can ask the assistant to research a topic, inspect uploaded documents, remember information, open websites, or prepare an email without manually selecting individual tools.
@@ -346,6 +348,33 @@ Unified-AI/
 
 ## Installation
 
+### Windows installation and launch
+
+Requirements: Windows 10/11, PowerShell 5.1 or PowerShell 7, Python 3.11+, Docker Desktop (used only to host the Qdrant database service), and Ollama. The installer installs Ollama with the official `Ollama.Ollama` winget package when it is missing. Keep at least 12 GB free for Python/PyTorch dependencies and the configured models. The configured models are `qwen2.5-coder:3b-instruct` (Ollama), `sentence-transformers/all-MiniLM-L6-v2` (embeddings), and `BAAI/bge-reranker-base` (reranking). First installation downloads these models; later runs reuse them.
+
+From the repository root:
+
+```powershell
+cd Unified-AI
+Set-ExecutionPolicy -Scope Process Bypass
+.\install.ps1
+.\start.ps1
+```
+
+Open `http://127.0.0.1:8501`. The backend is at `http://127.0.0.1:8000`. The launcher starts Qdrant in a named Docker volume so documents survive restarts, starts Ollama if needed, then launches FastAPI and Streamlit. `.\stop.ps1` stops only processes recorded as started by this project; it leaves Qdrant's named data volume intact. `.env` is created only if missing and is never overwritten. To prepare dependencies and local services without downloading model weights, use `.\install.ps1 -SkipModelDownloads`.
+
+Set `TAVILY_AKEY` only for fresh web research. Gmail OAuth needs a configured OAuth client and a user authorization flow; sending remains gated by approval. The installer generates a random local `ASSISTANT_API_TOKEN` if it is blank; `ASSISTANT_OWNER_ID` selects the local data owner. Hosted BharatCode credentials are optional; local Ollama is selected when no hosted key is configured. Missing credentials affect only the dependent feature.
+
+Troubleshooting:
+
+- **Python not found:** install Python 3.11+ from python.org and ensure the Python launcher or `python` is on `PATH`.
+- **Docker unavailable / Qdrant timeout:** start Docker Desktop with Linux containers enabled, then rerun `.\start.ps1`; inspect `docker logs unified-ai-qdrant`.
+- **Ollama timeout:** open Ollama or run `ollama serve`, then check `ollama list` and the `.run\ollama.err.log` file.
+- **Backend/frontend port in use:** close the process already listening on 8000/8501 and rerun the launcher. Existing unrelated processes are not terminated.
+- **Model download failure:** confirm internet access and free disk space, then rerun `.\install.ps1`; cached model downloads are reused.
+- **Python install failure:** inspect the first pip error, rerun `.\install.ps1`, and run `.\.venv\Scripts\python.exe -m pip check`.
+- **Browser install failure:** run `.\.venv\Scripts\python.exe -m playwright install chromium` and inspect the reported missing Windows runtime dependencies.
+
 ### Prerequisites
 
 - Python 3.11
@@ -494,6 +523,23 @@ Do not interpret lightweight expected-keyword evaluation scores as comprehensive
 Implemented components include LangGraph orchestration, the MCP client/server and adapter, sequential tool execution, approval-controlled Gmail operations, SQLite persistence/checkpointing, hybrid multi-document retrieval, authenticated document ownership, and FastAPI/Streamlit interfaces.
 
 Live provider calls, live browser automation, and Docker image builds must be validated in an environment with the corresponding services, credentials, browser runtime, and Docker engine available.
+
+### Verification matrix
+
+| Area | Verification state | Evidence / limitation |
+|---|---|---|
+| Installation | Not verified on a clean Windows host | `install.ps1` is available; this checkout environment cannot resolve package indexes consistently. |
+| Startup | Not verified | Requires working Docker Desktop and Ollama service. |
+| RAG / multi-document / retrieval / citations | Automated tests only | Real PDFs, Qdrant and live model answers not yet exercised here. |
+| Ownership isolation | Automated tests only | Live multi-user service check not yet run. |
+| LangGraph / MCP | Unit and local-process checks | 62 automated backend tests; SDK v2 stdio subprocess discovered all 13 tools and exercised memory calls. LLM decisions in the suite use a fake model. |
+| Memory / checkpoint | Local persistent SQLite checks | MCP subprocess performed create/search/update/delete; LangGraph pause/approval/resume and checkpoint reload use an isolated SQLite file. |
+| Gmail | Not live verified | OAuth credentials unavailable; no real email sent. |
+| Browser security / Playwright | Not live verified | Requires installed Chromium and live navigation. |
+| Career workflows / web research | Not live verified | Live model calls and Tavily credentials are environment-dependent. |
+| Frontend/API / persistence / security | Partial automated coverage | Full running application checks remain outstanding. |
+
+These states describe this checkout's verified evidence; passing unit tests alone is not a claim that live integrations work.
 
 ---
 

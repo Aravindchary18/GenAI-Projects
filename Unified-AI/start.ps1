@@ -1,0 +1,53 @@
+[CmdletBinding()]
+param([switch]$ServicesOnly)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+Set-Location $root
+$env:HF_HOME = Join-Path $root 'models\huggingface'
+$stateDir = Join-Path $root '.run'
+New-Item -ItemType Directory -Force $stateDir | Out-Null
+$pidFile = Join-Path $stateDir 'processes.json'
+$started = @()
+if (Test-Path $pidFile) {
+    $prior = Get-Content $pidFile -Raw | ConvertFrom-Json
+    foreach ($item in @($prior)) {
+        if ($item.kind -eq 'process') {
+            $process = Get-CimInstance Win32_Process -Filter "ProcessId = $([int]$item.pid)" -ErrorAction SilentlyContinue
+            if ($process -and $process.CommandLine -like "*$($item.command)*") { $started += $item }
+        } elseif ($item.kind -eq 'docker' -and $item.name -eq 'unified-ai-qdrant') {
+            $running = (& docker inspect -f '{{.State.Running}}' unified-ai-qdrant 2>$null)
+            if ($LASTEXITCODE -eq 0 -and $running -eq 'true') { $started += $item }
+        }
+    }
+}
+function Save-StartedProcesses { ConvertTo-Json -InputObject @($started) -Depth 4 | Set-Content -Encoding UTF8 $pidFile }
+function Test-Port([int]$Port) { try { $c = [Net.Sockets.TcpClient]::new(); $a = $c.BeginConnect('127.0.0.1',$Port,$null,$null); $ok = $a.AsyncWaitHandle.WaitOne(400); if ($ok) { $c.EndConnect($a); $true } else { $false }; $c.Dispose() } catch { $false } }
+function Wait-Port([int]$Port,[string]$Name) { for ($i=0; $i -lt 60; $i++) { if (Test-Port $Port) { return }; Start-Sleep -Seconds 1 }; throw "$Name did not become ready on port $Port. Check logs in .run." }
+if (-not (Test-Path '.env')) { throw 'Missing .env. Run .\install.ps1 first.' }
+if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw 'Docker is required for the Qdrant service. Run .\install.ps1.' }
+& docker info *> $null; if ($LASTEXITCODE) { throw 'Docker Desktop is not running.' }
+$qdrant = (& docker ps -a --filter 'name=^/unified-ai-qdrant$' --format '{{.Names}}') -contains 'unified-ai-qdrant'
+if (-not $qdrant) { & docker run -d --name unified-ai-qdrant --restart unless-stopped -p 6333:6333 -v unified-ai-qdrant:/qdrant/storage qdrant/qdrant | Out-Null; if ($LASTEXITCODE) { throw 'Could not start Qdrant container.' }; $started += @{ kind='docker'; name='unified-ai-qdrant' }; Save-StartedProcesses }
+elseif ((& docker inspect -f '{{.State.Running}}' unified-ai-qdrant) -ne 'true') { & docker start unified-ai-qdrant | Out-Null; if ($LASTEXITCODE) { throw 'Could not restart the existing Qdrant container.' }; $started += @{ kind='docker'; name='unified-ai-qdrant' }; Save-StartedProcesses }
+Wait-Port 6333 'Qdrant'
+if (-not (Test-Port 11434)) {
+    $ollama = Get-Command ollama -ErrorAction SilentlyContinue
+    if (-not $ollama) { throw 'Ollama is not installed. Run .\install.ps1.' }
+    $p = Start-Process -FilePath $ollama.Source -ArgumentList 'serve' -WorkingDirectory $root -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $stateDir 'ollama.out.log') -RedirectStandardError (Join-Path $stateDir 'ollama.err.log')
+    $started += @{ kind='process'; pid=$p.Id; name='ollama'; command='ollama serve' }; Save-StartedProcesses
+}
+Wait-Port 11434 'Ollama'
+if (-not $ServicesOnly) {
+    if (-not (Test-Path '.venv\Scripts\python.exe')) { throw 'Missing .venv. Run .\install.ps1.' }
+    foreach ($spec in @(@{name='backend';port=8000;cmd='.venv\Scripts\python.exe';args='-m uvicorn main:app --host 127.0.0.1 --port 8000'},@{name='frontend';port=8501;cmd='.venv\Scripts\python.exe';args='-m streamlit run frontend/streamlit_app.py --server.address 127.0.0.1 --server.port 8501'})) {
+        if (-not (Test-Port $spec.port)) {
+            $cwd = if ($spec.name -eq 'backend') { Join-Path $root 'backend' } else { $root }
+            $p = Start-Process -FilePath (Join-Path $root $spec.cmd) -ArgumentList ($spec.args -split ' ') -WorkingDirectory $cwd -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $stateDir "$($spec.name).out.log") -RedirectStandardError (Join-Path $stateDir "$($spec.name).err.log")
+            $started += @{ kind='process'; pid=$p.Id; name=$spec.name; command=$spec.args }; Save-StartedProcesses
+            Wait-Port $spec.port $spec.name
+        }
+    }
+}
+Save-StartedProcesses
+Write-Host 'Qdrant and Ollama are ready.'
+if (-not $ServicesOnly) { Write-Host 'Backend: http://127.0.0.1:8000  Frontend: http://127.0.0.1:8501' }
