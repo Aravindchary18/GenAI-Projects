@@ -8,7 +8,7 @@ from security.assistant_auth import current_owner_id
 from security.document_access import document_filter
 
 # Native Python uses localhost on every OS; Compose overrides this in containers.
-qdrant_url = os.getenv("QDRANT_URL", "http://localhost:6333")
+qdrant_url = (os.getenv("QDRANT_URL") or "http://localhost:6333")
 qdrant = QdrantClient(url=qdrant_url)
 COLLECTION_NAME = "documents"
 
