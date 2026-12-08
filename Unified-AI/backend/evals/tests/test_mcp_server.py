@@ -3,15 +3,21 @@ from __future__ import annotations
 
 import json
 import os
+import sys
+import types
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from mcp import Client
+from qdrant_client import QdrantClient, models
 
-from agents.mcp_client import call_tool, discover_tools
+from agents.mcp_client import call_tool, call_tool_sync, discover_tools
+import mcp_server as server
 from mcp_server import mcp_server
+from security.assistant_auth import authenticated_identity
+from services import retrieval_service
 
 EXPECTED_TOOLS = {
     "list_uploaded_documents",
@@ -118,6 +124,159 @@ class MCPServerTests(unittest.IsolatedAsyncioTestCase):
 
         with self.assertRaisesRegex(ValueError, "was not discovered"):
             await call_tool("arbitrary_unregistered_tool", {})
+
+    def _document_store(self):
+        client = QdrantClient(":memory:")
+        client.create_collection(
+            "documents",
+            vectors_config=models.VectorParams(
+                size=2,
+                distance=models.Distance.COSINE,
+            ),
+        )
+        client.upsert(
+            "documents",
+            [
+                models.PointStruct(
+                    id="00000000-0000-0000-0000-00000000000a",
+                    vector=[1.0, 0.0],
+                    payload={
+                        "document_id": "doc-a",
+                        "owner_id": "owner-a",
+                        "source": "a.pdf",
+                        "text": "alpha evidence",
+                        "chunk_index": 0,
+                    },
+                ),
+                models.PointStruct(
+                    id="00000000-0000-0000-0000-00000000000b",
+                    vector=[0.0, 1.0],
+                    payload={
+                        "document_id": "doc-b",
+                        "owner_id": "owner-a",
+                        "source": "b.pdf",
+                        "text": "beta evidence",
+                        "chunk_index": 0,
+                    },
+                ),
+                models.PointStruct(
+                    id="00000000-0000-0000-0000-00000000000c",
+                    vector=[0.5, 0.5],
+                    payload={
+                        "document_id": "doc-c",
+                        "owner_id": "owner-b",
+                        "source": "c.pdf",
+                        "text": "private evidence",
+                        "chunk_index": 0,
+                    },
+                ),
+            ],
+        )
+        return client
+
+    def test_document_listing_is_filtered_by_authenticated_owner(self):
+        client = self._document_store()
+        with patch.object(retrieval_service, "qdrant", client):
+            with authenticated_identity("owner-a"):
+                documents = server._get_uploaded_documents()
+        self.assertEqual(
+            {item["document_id"] for item in documents},
+            {"doc-a", "doc-b"},
+        )
+
+    async def test_identity_context_reaches_in_process_mcp_tool(self):
+        client = self._document_store()
+        with patch.object(retrieval_service, "qdrant", client):
+            with authenticated_identity("owner-a"):
+                result = call_tool_sync("list_uploaded_documents", {})
+        payload = json.loads(result["text"])
+        self.assertEqual(
+            {item["document_id"] for item in payload["documents"]},
+            {"doc-a", "doc-b"},
+        )
+
+    def test_multi_document_search_calls_rag_once_and_deduplicates_ids(self):
+        client = self._document_store()
+        rag_module = types.ModuleType("services.rag_service")
+        rag_module.rag_pipeline = MagicMock(
+            return_value=iter(["one ", "combined answer"])
+        )
+        with (
+            patch.object(retrieval_service, "qdrant", client),
+            patch.dict(sys.modules, {"services.rag_service": rag_module}),
+        ):
+            with authenticated_identity("owner-a"):
+                result = server.search_uploaded_documents(
+                    "  compare these files  ",
+                    ["doc-a", "doc-b", "doc-a"],
+                )
+
+        payload = json.loads(result)
+        rag_module.rag_pipeline.assert_called_once_with(
+            "compare these files",
+            ["doc-a", "doc-b"],
+        )
+        self.assertEqual(
+            payload,
+            {
+                "answer": "one combined answer",
+                "document_ids": ["doc-a", "doc-b"],
+            },
+        )
+
+    def test_search_rejects_another_owners_document_before_rag(self):
+        client = self._document_store()
+        with patch.object(retrieval_service, "qdrant", client):
+            with authenticated_identity("owner-a"):
+                with self.assertRaisesRegex(
+                    PermissionError, "unavailable"
+                ):
+                    server.search_uploaded_documents(
+                        "read this", ["doc-a", "doc-c"]
+                    )
+
+    def test_dense_and_bm25_retrieval_are_owner_scoped(self):
+        client = self._document_store()
+        with (
+            patch.object(retrieval_service, "qdrant", client),
+            patch("services.bm25_service.qdrant", client),
+            patch(
+                "services.retrieval_service.generate_embeddings",
+                return_value=[type("Vector", (), {"tolist": lambda self: [1.0, 0.0]})()],
+            ),
+        ):
+            from services import bm25_service
+
+            bm25_service._INDEX_CACHE.clear()
+            with authenticated_identity("owner-a"):
+                dense = retrieval_service.retrieve(
+                    "alpha", ["doc-a", "doc-b", "doc-c"], top_k=10
+                )
+                sparse = bm25_service.bm25_search(
+                    "alpha", ["doc-a", "doc-b", "doc-c"], top_R=10
+                )
+            with authenticated_identity("owner-b"):
+                other_owner = bm25_service.bm25_search(
+                    "alpha", ["doc-a"], top_R=10
+                )
+
+        self.assertEqual(
+            {point.payload["owner_id"] for point in dense},
+            {"owner-a"},
+        )
+        self.assertEqual(
+            {point.payload["document_id"] for point in dense},
+            {"doc-a", "doc-b"},
+        )
+        self.assertEqual(
+            {point.payload["owner_id"] for point in sparse},
+            {"owner-a"},
+        )
+        self.assertEqual(
+            {point.payload["document_id"] for point in sparse},
+            {"doc-a", "doc-b"},
+        )
+        self.assertEqual(other_owner, [])
 
 
 if __name__ == "__main__":

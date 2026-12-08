@@ -349,179 +349,163 @@ Unified-AI/
 ### Prerequisites
 
 - Python 3.11
-- Git
-- Access to the required external API services
-- Qdrant configuration
-- Gmail API credentials if using Gmail functionality
+- Docker Desktop or Docker Engine with the Compose plugin
+- API credentials for any hosted services you intend to use
 
-### 1. Clone the Repository
+From the repository root:
 
 ```bash
-git clone https://github.com/Aravindchary18/GenAI-Projects.git
-cd GenAI-Projects/Unified-AI/backend
+cd Unified-AI
 ```
 
-### 2. Create a Virtual Environment
+Create the local environment file:
 
-Windows:
-
+**Windows PowerShell**
 ```powershell
-python -m venv venv
-.\venv\Scripts\Activate.ps1
+Copy-Item .env.example .env
 ```
 
-### 3. Install Dependencies
+**macOS/Linux**
+```bash
+cp .env.example .env
+```
 
-Use the project's requirements file:
+Edit `.env`. Set a random `ASSISTANT_API_TOKEN` of at least 32 characters. Add the BharatCode and Tavily keys for their respective features. Never commit the real `.env` file.
 
+### Option A — Run the complete application with Docker Compose
+
+From `Unified-AI/`:
+
+```bash
+docker compose up --build -d
+```
+
+Compose starts FastAPI, Streamlit, Qdrant, and Ollama. It configures the backend to use the Docker service addresses `http://qdrant:6333` and `http://ollama:11434`, plus a persistent named volume for SQLite databases.
+
+Pull the local fallback models after Ollama starts:
+
+```bash
+docker compose exec ollama ollama pull qwen2.5-coder:3b-instruct
+docker compose exec ollama ollama pull qwen3:4b
+```
+
+Open [http://localhost:8501](http://localhost:8501). The API health endpoint is [http://localhost:8000/](http://localhost:8000/).
+
+View backend logs:
+
+```bash
+docker compose logs -f backend
+```
+
+### Option B — Run FastAPI and Streamlit with local Python
+
+Create and activate an environment from `Unified-AI/`:
+
+```bash
+python -m venv .venv
+```
+
+Windows PowerShell:
 ```powershell
-pip install -r requirements.txt
+.\.venv\Scripts\Activate.ps1
 ```
 
-Ensure the environment includes the required agent dependencies:
-
-```powershell
-pip install "mcp>=2,<3" langgraph langgraph-checkpoint-sqlite
+macOS/Linux:
+```bash
+source .venv/bin/activate
 ```
 
-### 4. Configure Environment Variables
+Install the backend and frontend dependencies:
 
-Create the appropriate `.env` file using the variable names expected by the existing application.
+```bash
+python -m pip install --upgrade pip
+python -m pip install -r backend/requirements.txt -r frontend/requirements.txt
+```
 
-Configure the credentials required for the services you intend to use, including:
+Start Qdrant and Ollama (for example, using the Compose services only):
 
-- LLM provider.
-- Tavily.
-- Gmail API and OAuth.
-- Qdrant, if configured through environment variables.
+```bash
+docker compose up -d qdrant ollama
+```
 
-Never commit API keys, OAuth credentials, or other secrets.
+For native Python runs, `QDRANT_URL` and `OLLAMA_BASE_URL` must point to `http://localhost` endpoints. The supplied `.env.example` already sets these values. The backend loads `Unified-AI/.env` before importing client modules.
 
----
+In terminal 1:
 
-## Running the Application
+```bash
+cd backend
+uvicorn main:app --host 127.0.0.1 --port 8000
+```
 
-The application uses FastAPI for backend APIs and Streamlit for the user interface.
+In terminal 2, activate the same environment and run:
 
-Start each component using the existing application entry points and configuration.
+```bash
+cd frontend
+streamlit run streamlit_app.py
+```
 
-The MCP server must also be available to the MCP client using the configured transport.
+Open the local URL printed by Streamlit.
 
-Exact launch commands depend on the project's current entry-point and configuration files.
+### External integrations
+
+Qdrant is required for document upload and retrieval. Ollama is used as the local LLM fallback. Hosted LLM, Tavily, and Gmail workflows require their respective credentials and configuration. Browser automation additionally requires the Playwright browser binary. Application startup and offline tests do not prove that these external integrations are connected.
 
 ---
 
 ## Testing
 
-The project includes unit tests for agent orchestration and evaluation.
+Run from `Unified-AI/backend/` after installing the backend requirements:
 
-### Agent Graph Tests
-
-Run from the `backend` directory:
-
-```powershell
-python -m unittest discover -s .\evals\tests -p "test_agent_graph.py" -v
+```bash
+python -m compileall -q .
+python -m unittest discover -s evals/tests -v
+python -m pip check
 ```
 
-**Latest verified result: 8/8 tests passed.**
+The tests cover agent orchestration, MCP tool discovery and calls, memory and approval workflows, authenticated document ownership, multi-document retrieval, and upload failure/cleanup handling.
 
-The tests cover:
-
-- LLM tool selection and final response.
-- Multiple sequential tool calls.
-- Tool execution failures.
-- Gmail approval routing.
-- Blocking unapproved sending.
-- Preventing rejected sending.
-- Matching approvals to the correct draft.
-
-### Agent Evaluator Tests
-
-```powershell
-python -m unittest discover -s evals/tests -p "test_agent_evaluator.py" -v
-```
-
-**Latest verified result: 3/3 tests passed.**
-
-The evaluator checks recorded execution results against expected tools, routing, completion, approval requirements, citations, and latency.
-
-### Current Test Results
-
-| Test Suite | Passed |
-|---|---:|
-| Agent Graph | 8/8 |
-| Agent Evaluator | 3/3 |
-| **Total** | **11/11** |
-
-These results represent the verified test suites, not a claim that every external integration has passed end-to-end testing.
+Tests use mocks or in-memory Qdrant fixtures where appropriate. They do not send real Gmail messages or require a live LLM provider. Validate full integration behaviour separately with the required services and credentials.
 
 ---
 
 ## Evaluation
 
-The agent evaluation dataset is located at:
+Repeatable evaluation datasets and runners are stored under `backend/evals/`. The agent evaluator checks recorded workflow results against expected tool selection, routing, completion, approval requirements, and configured criteria. Retrieval tests cover dense and BM25 retrieval with owner-scoped filtering.
 
-```text
-backend/evals/agent_tasks.jsonl
-```
-
-It currently contains six task categories:
-
-- Document search.
-- Fresh web research.
-- Website inspection.
-- Gmail draft creation.
-- Form filling.
-- Approval-controlled Gmail sending.
-
-The evaluator reads execution results rather than independently running live tools.
+Do not interpret lightweight expected-keyword evaluation scores as comprehensive factual-accuracy benchmarks. Report model/provider, dataset size, run date, and evaluation method with any results.
 
 ---
 
 ## Design Principles
 
-The project follows several engineering principles:
-
 1. **Separation of concerns:** LLM reasoning, graph orchestration, MCP communication, and service execution remain separate.
-2. **Reusable services:** Existing backend functionality is reused instead of duplicated.
-3. **Dynamic tool selection:** The LLM determines which tools are relevant to a request.
-4. **Stateful execution:** LangGraph manages execution state and checkpoints.
-5. **Controlled side effects:** Sensitive actions require explicit approval.
-6. **Bounded execution:** Tool calls and LLM turns have configured limits.
-7. **Testability:** Agent routing, error handling, and approval behavior have dedicated tests.
+2. **Reusable services:** Agent tools reuse existing backend capabilities rather than duplicating them.
+3. **Dynamic tool selection:** The LLM selects tools based on the current request.
+4. **Stateful execution:** LangGraph maintains execution state and SQLite checkpoints.
+5. **Controlled side effects:** Sensitive Gmail actions require explicit approval.
+6. **Tenant isolation:** Document listing and retrieval are scoped to authenticated ownership.
+7. **Testability:** Agent routing, error handling, isolation, and approval behaviour have dedicated tests.
 
 ---
 
 ## Current Development Status
 
-The following components have been implemented and their relevant unit tests have passed:
+Implemented components include LangGraph orchestration, the MCP client/server and adapter, sequential tool execution, approval-controlled Gmail operations, SQLite persistence/checkpointing, hybrid multi-document retrieval, authenticated document ownership, and FastAPI/Streamlit interfaces.
 
-- LLM-driven LangGraph orchestration.
-- MCP client and tool adapter.
-- MCP server implementation.
-- Sequential tool execution.
-- Gmail approval routing and validation.
-- Offline agent evaluation.
-- SQLite graph checkpoint integration.
-
-The graph and evaluator test suites currently have **11 passing tests combined**.
-
-Further integration testing is needed to verify every MCP tool against its actual backend service and to validate complete application workflows with real external services.
+Live provider calls, live browser automation, and Docker image builds must be validated in an environment with the corresponding services, credentials, browser runtime, and Docker engine available.
 
 ---
 
 ## Future Improvements
 
-- Complete end-to-end testing of all MCP tools.
-- Strengthen multi-document retrieval and evaluation.
-- Improve tool execution observability.
-- Expand agent evaluation datasets.
-- Improve failure recovery and retry handling.
+- Expand end-to-end tests against configured external services.
+- Improve retrieval evaluation datasets and reporting.
+- Strengthen tool execution observability and recovery.
 - Validate persistent graph resumption across real sessions.
-- Complete deployment and production-readiness checks.
+- Continue deployment and production-readiness checks.
 
 ---
 
 ## Project Goal
 
-The goal of Unified AI Workspace is to build a unified, extensible personal AI assistant where an LLM can understand user intent, coordinate tools through LangGraph, access capabilities through MCP, and execute useful workflows while maintaining control over sensitive actions.
+Unified AI Workspace aims to provide a unified personal AI assistant that understands user intent, coordinates tools through LangGraph and MCP, retrieves information from private documents, and executes useful workflows while keeping sensitive actions under user control.

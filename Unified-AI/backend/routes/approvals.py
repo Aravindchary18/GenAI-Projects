@@ -20,7 +20,6 @@ from services.approval_service import (
 router = APIRouter(
     prefix="/assistant/approvals",
     tags=["action approvals"],
-    dependencies=[Depends(require_assistant_token)],
 )
 
 
@@ -46,13 +45,17 @@ def _public_approval(record: dict) -> dict:
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
-def request_approval(request: ApprovalCreateRequest):
+def request_approval(
+    request: ApprovalCreateRequest,
+    owner_id: str = Depends(require_assistant_token),
+):
     try:
         created = create_approval(
             action_type=request.action_type,
             summary=request.summary,
             action_payload=request.action_payload,
             expires_in_seconds=request.expires_in_seconds,
+            owner_id=owner_id,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -65,17 +68,25 @@ def get_approval_list(
         default="pending", alias="status"
     ),
     limit: int = Query(default=50, ge=1, le=100),
+    owner_id: str = Depends(require_assistant_token),
 ):
     try:
-        approvals = list_approvals(status=approval_status, limit=limit)
+        approvals = list_approvals(
+            status=approval_status, limit=limit, owner_id=owner_id
+        )
         return {"count": len(approvals), "approvals": approvals}
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.get("/{approval_id}")
-def get_approval_by_id(approval_id: str):
-    approval = get_approval(approval_id, include_payload=False)
+def get_approval_by_id(
+    approval_id: str,
+    owner_id: str = Depends(require_assistant_token),
+):
+    approval = get_approval(
+        approval_id, include_payload=False, owner_id=owner_id
+    )
     if approval is None:
         raise HTTPException(status_code=404, detail="Approval not found.")
     return _public_approval(approval)
@@ -85,12 +96,14 @@ def get_approval_by_id(approval_id: str):
 def record_approval_decision(
     approval_id: str,
     request: ApprovalDecisionRequest,
+    owner_id: str = Depends(require_assistant_token),
 ):
     try:
         result = decide_approval(
             approval_id,
             decision=request.decision,
             reason=request.reason,
+            owner_id=owner_id,
         )
     except ApprovalNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

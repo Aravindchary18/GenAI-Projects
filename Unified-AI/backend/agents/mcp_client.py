@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from typing import Any
 
 from mcp import Client
@@ -59,12 +60,16 @@ async def call_tool(
     async with Client(mcp_server) as client:
         tools = await _list_all_tools(client)
         discovered = {item.name for item in tools}
-        if name not in discovered:
-            raise ValueError(
-                f"MCP tool '{name}' was not discovered on the connected server."
-            )
+        result = (
+            await client.call_tool(name, arguments or {})
+            if name in discovered
+            else None
+        )
 
-        result = await client.call_tool(name, arguments or {})
+    if name not in discovered:
+        raise ValueError(
+            f"MCP tool '{name}' was not discovered on the connected server."
+        )
 
     if result.is_error:
         text_parts = [
@@ -97,7 +102,8 @@ def _run_coroutine(coroutine):
     # A sync node may be called from a thread that already owns an event loop.
     # Running a separate loop in a worker thread avoids nesting asyncio.run().
     with ThreadPoolExecutor(max_workers=1) as executor:
-        return executor.submit(asyncio.run, coroutine).result()
+        context = copy_context()
+        return executor.submit(context.run, asyncio.run, coroutine).result()
 
 
 def discover_tools_sync() -> list[dict[str, Any]]:
