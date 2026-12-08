@@ -9,7 +9,13 @@ from sentence_transformers import SentenceTransformer
 
 CACHE_DB_PATH = Path(os.getenv("UNIFIED_AI_CACHE_DB_PATH", "cache.db")).expanduser()
 SIMILARITY_THRESHOLD = 0.85
-model = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
+_LOCAL_EMBEDDING_MODEL = Path("/models/all-MiniLM-L6-v2")
+_EMBEDDING_MODEL_NAME = (
+    str(_LOCAL_EMBEDDING_MODEL)
+    if _LOCAL_EMBEDDING_MODEL.is_dir()
+    else "sentence-transformers/all-MiniLM-L6-v2"
+)
+model = SentenceTransformer(_EMBEDDING_MODEL_NAME)
 
 
 def create_cache_db():
