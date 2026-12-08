@@ -191,7 +191,7 @@ class AssistantGraphTests(unittest.TestCase):
                             "memory_value": "VS Code",
                         },
                     })
-                    + "\\n"
+                    + "\n"
                     + json.dumps({
                         "name": "search_user_memory",
                         "arguments": {"query": "preferred_editor"},
