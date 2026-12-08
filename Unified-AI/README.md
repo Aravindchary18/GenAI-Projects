@@ -535,7 +535,7 @@ Live provider calls, live browser automation, and Docker image builds must be va
 | LangGraph / MCP | Unit and local-process checks | 62 automated backend tests; SDK v2 stdio subprocess discovered all 13 tools and exercised memory calls. LLM decisions in the suite use a fake model. |
 | Memory / checkpoint | Local persistent SQLite checks | MCP subprocess performed create/search/update/delete; LangGraph pause/approval/resume and checkpoint reload use an isolated SQLite file. |
 | Gmail | Not live verified | OAuth credentials unavailable; no real email sent. |
-| Browser security / Playwright | Not live verified | Requires installed Chromium and live navigation. |
+| Browser security / Playwright | Public workflows exercised | Chromium installed; actual project tools opened example.com, filled two public form fields without submission, and downloaded a real 13,264-byte PDF. The YouTube page opened, but muted autoplay was blocked (`playback_started: false`); private URL rejection has automated coverage. |
 | Career workflows / web research | Not live verified | Live model calls and Tavily credentials are environment-dependent. |
 | Frontend/API / persistence / security | Partial automated coverage | Full running application checks remain outstanding. |
 

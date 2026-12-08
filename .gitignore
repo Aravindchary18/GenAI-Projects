@@ -15,3 +15,6 @@ backend/cache.db
 Unified-AI/backend/cache.db
 Unified-AI/backend/uploads/
 Unified-AI/backend/.pytest_cache/
+Unified-AI/.run/
+Unified-AI/models/
+Unified-AI/backend/workspace/

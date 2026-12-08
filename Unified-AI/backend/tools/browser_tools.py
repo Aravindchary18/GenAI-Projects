@@ -155,9 +155,19 @@ async def play_youtube_video(url: str) -> dict:
     playwright, browser, context, page = await _new_page()
     try:
         await page.goto(safe_url, wait_until="domcontentloaded", timeout=35000)
-        await page.wait_for_selector("video", timeout=20000)
+        # YouTube may keep the player element hidden while its UI initializes;
+        # waiting for visibility times out even though the video is attached.
+        await page.wait_for_selector("video", state="attached", timeout=20000)
         playback = await page.locator("video").first.evaluate(
-            "async (video) => { video.muted = true; try { await video.play(); return true; } catch (_) { return false; } }"
+            """async (video) => {
+                video.muted = true;
+                try {
+                    return await Promise.race([
+                        video.play().then(() => true).catch(() => false),
+                        new Promise(resolve => setTimeout(() => resolve(false), 8000)),
+                    ]);
+                } catch (_) { return false; }
+            }"""
         )
         return {
             "url": page.url,
