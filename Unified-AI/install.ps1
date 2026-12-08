@@ -32,6 +32,7 @@ if (-not $python) { throw 'Python 3.11 or newer is required. Install it from htt
 $driveName = (Split-Path -Qualifier $root).TrimEnd('\', ':')
 $freeGb = [math]::Floor((Get-PSDrive -Name $driveName).Free / 1GB)
 if ($freeGb -lt 12) { throw "At least 12 GB free disk space is recommended for Python packages and the configured Qwen 2.5 coder 3B, MiniLM, and BGE reranker models. Available: $freeGb GB." }
+Write-Host "Disk space check passed: $freeGb GB free. Plan for at least 12 GB during first-time dependency and configured model downloads."
 
 if (-not (Test-Path '.env')) { Copy-Item '.env.example' '.env'; Write-Host 'Created .env from .env.example; add credentials only for optional integrations.' }
 $envLines = @(Get-Content '.env')

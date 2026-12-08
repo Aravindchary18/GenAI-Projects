@@ -361,7 +361,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\start.ps1
 ```
 
-Open `http://127.0.0.1:8501`. The backend is at `http://127.0.0.1:8000`. The launcher starts Qdrant in a named Docker volume so documents survive restarts, starts Ollama if needed, then launches FastAPI and Streamlit. `.\stop.ps1` stops only processes recorded as started by this project; it leaves Qdrant's named data volume intact. `.env` is created only if missing and is never overwritten. To prepare dependencies and local services without downloading model weights, use `.\install.ps1 -SkipModelDownloads`.
+Open `http://127.0.0.1:8501`. The backend is at `http://127.0.0.1:8000`. The launcher starts Qdrant in a named Docker volume so documents survive restarts, starts Ollama if needed, then launches FastAPI and Streamlit. `.\stop.ps1` stops only processes recorded as started by this project; it leaves Qdrant's named data volume intact. `.env` is created from the example only if missing; existing settings are preserved, and a blank API token is filled with a generated local secret. To prepare dependencies and local services without downloading model weights, use `.\install.ps1 -SkipModelDownloads`.
 
 Set `TAVILY_AKEY` only for fresh web research. Gmail OAuth needs a configured OAuth client and a user authorization flow; sending remains gated by approval. The installer generates a random local `ASSISTANT_API_TOKEN` if it is blank; `ASSISTANT_OWNER_ID` selects the local data owner. Hosted BharatCode credentials are optional; local Ollama is selected when no hosted key is configured. Missing credentials affect only the dependent feature.
 
