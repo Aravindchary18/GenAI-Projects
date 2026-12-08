@@ -1,0 +1,85 @@
+name: Live LangGraph and MCP agent verification
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "Unified-AI/backend/agents/**"
+      - "Unified-AI/backend/services/streaming_service.py"
+      - "Unified-AI/backend/services/assistant_llm.py"
+      - "Unified-AI/backend/services/memory_service.py"
+      - "Unified-AI/backend/mcp_server.py"
+      - "Unified-AI/scripts/verify_live_agent.py"
+      - ".github/workflows/unified-ai-live-agent.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  live-agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: Unified-AI/backend/requirements.txt
+
+      - name: Install CPU-only PyTorch and backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r Unified-AI/backend/requirements.txt
+
+      - name: Install Ollama
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          ollama --version
+
+      - name: Start Ollama
+        env:
+          OLLAMA_HOST: 127.0.0.1:11434
+        run: |
+          sudo systemctl stop ollama 2>/dev/null || true
+          nohup ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:11434/api/version >/dev/null; then
+              curl -fsS http://127.0.0.1:11434/api/version
+              exit 0
+            fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/ollama.log"
+          exit 1
+
+      - name: Download the same local model used by the Windows installer
+        env:
+          OLLAMA_HOST: 127.0.0.1:11434
+        run: |
+          ollama pull qwen2.5-coder:3b-instruct
+          ollama list
+
+      - name: Verify real LLM decision loop through LangGraph and MCP
+        working-directory: Unified-AI
+        env:
+          OLLAMA_BASE_URL: http://127.0.0.1:11434
+          OLLAMA_HOST: 127.0.0.1:11434
+          ASSISTANT_OWNER_ID: live-agent-ci
+          UNIFIED_AI_DB_PATH: ${{ runner.temp }}/unified-ai-live-agent.sqlite3
+          UNIFIED_AI_CACHE_DB_PATH: ${{ runner.temp }}/unified-ai-live-cache.sqlite3
+        run: python scripts/verify_live_agent.py
+
+      - name: Upload Ollama logs if verification fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unified-ai-live-agent-diagnostics
+          path: ${{ runner.temp }}/ollama.log
+          if-no-files-found: ignore
+          retention-days: 7
