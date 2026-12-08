@@ -177,6 +177,54 @@ class AssistantGraphTests(unittest.TestCase):
             result["final_response"],
         )
 
+    def test_json_text_tool_calls_from_local_llm_execute_through_mcp(self):
+        import json
+
+        model = FakeChatModel(
+            AIMessage(
+                content=(
+                    json.dumps({
+                        "name": "remember_user_fact",
+                        "arguments": {
+                            "category": "preference",
+                            "memory_key": "preferred_editor",
+                            "memory_value": "VS Code",
+                        },
+                    })
+                    + "\\n"
+                    + json.dumps({
+                        "name": "search_user_memory",
+                        "arguments": {"query": "preferred_editor"},
+                    })
+                )
+            ),
+            AIMessage(
+                content="I saved your preference and confirmed that your preferred editor is VS Code."
+            ),
+        )
+
+        with mock_llm_environment(model) as execute_tool:
+            execute_tool.side_effect = [
+                {"text": '{"saved": true, "memory_value": "VS Code"}'},
+                {"text": '{"memories": [{"memory_value": "VS Code"}]}'},
+            ]
+            result = invoke_assistant(
+                "Remember and store that my preferred editor is VS Code, then search "
+                "the saved memory and tell me what editor I prefer."
+            )
+
+        self.assertEqual(execute_tool.call_count, 2)
+        self.assertEqual(
+            [call.args[0] for call in execute_tool.call_args_list],
+            ["remember_user_fact", "search_user_memory"],
+        )
+        self.assertEqual(result["task_status"], "completed")
+        self.assertIn("VS Code", result["final_response"])
+        self.assertEqual(
+            [item["status"] for item in result["tool_history"]],
+            ["success", "success"],
+        )
+
     def test_approval_pause_resumes_after_restart_and_checkpoint_persists(self):
         from services.approval_service import decide_approval
 

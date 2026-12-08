@@ -231,6 +231,58 @@ def _message_record(
     }
 
 
+def _parse_text_tool_calls(
+    content: str,
+    discovered_tool_names: set[str],
+) -> list[dict[str, Any]]:
+    """Normalize strict JSON-lines tool calls emitted as plain model text.
+
+    Some local Ollama models serialize function calls in message content
+    instead of returning native tool_calls metadata. Only accept a complete
+    sequence of JSON objects whose names were discovered from the live MCP
+    server and whose arguments are JSON objects. The normal MCP policy/schema
+    validation still runs before execution.
+    """
+    raw = str(content or "").strip()
+    if not raw or len(raw) > 12000 or not discovered_tool_names:
+        return []
+
+    decoder = json.JSONDecoder()
+    position = 0
+    normalized: list[dict[str, Any]] = []
+
+    while position < len(raw):
+        while position < len(raw) and raw[position].isspace():
+            position += 1
+        if position >= len(raw):
+            break
+
+        try:
+            value, end = decoder.raw_decode(raw, position)
+        except json.JSONDecodeError:
+            return []
+
+        if not isinstance(value, dict):
+            return []
+        name = str(value.get("name") or "").strip()
+        arguments = value.get("arguments")
+        if name not in discovered_tool_names or not isinstance(arguments, dict):
+            return []
+        # Reject ambiguous or partially structured output.
+        if set(value) - {"name", "arguments", "id"}:
+            return []
+
+        normalized.append({
+            "id": str(value.get("id") or uuid.uuid4()),
+            "name": name,
+            "args": arguments,
+            "type": "tool_call",
+        })
+        position = end
+
+    return normalized
+
+
 def _last_assistant_message(
     state: AssistantState,
 ) -> dict[str, Any]:
@@ -370,6 +422,22 @@ def assistant_llm_node(
 
         else:
             response_record = _message_record(response)
+
+        # Compatibility for local models that emit function calls as strict
+        # JSON lines in assistant content instead of native tool_calls.
+        discovered_names = {
+            str(item.get("name"))
+            for item in discovered
+            if isinstance(item, dict) and item.get("name")
+        }
+        if not response_record["tool_calls"]:
+            text_calls = _parse_text_tool_calls(
+                response_record["content"],
+                discovered_names,
+            )
+            if text_calls:
+                response_record["tool_calls"] = text_calls
+                response_record["content"] = ""
 
         tool_calls = response_record["tool_calls"]
 
