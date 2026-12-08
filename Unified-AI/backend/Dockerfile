@@ -16,7 +16,7 @@ RUN apt-get update \
 # Install the Chromium runtime used by the isolated Playwright browser tools.
 RUN python -m playwright install --with-deps chromium
 
-RUN python -c "from huggingface_hub import snapshot_download; snapshot_download('BAAI/bge-reranker-base', local_dir='/models/bge-reranker-base')"
+RUN python -c "from huggingface_hub import snapshot_download; snapshot_download('sentence-transformers/all-MiniLM-L6-v2', local_dir='/models/all-MiniLM-L6-v2'); snapshot_download('BAAI/bge-reranker-base', local_dir='/models/bge-reranker-base')"
 
 COPY . .
 

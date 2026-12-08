@@ -1,6 +1,10 @@
+from pathlib import Path
+
 from sentence_transformers import SentenceTransformer
 
-model = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
+_LOCAL_MODEL = Path("/models/all-MiniLM-L6-v2")
+_MODEL_NAME = str(_LOCAL_MODEL) if _LOCAL_MODEL.is_dir() else "sentence-transformers/all-MiniLM-L6-v2"
+model = SentenceTransformer(_MODEL_NAME)
 
 def generate_embeddings(texts):
    
