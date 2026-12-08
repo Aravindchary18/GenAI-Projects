@@ -5,7 +5,7 @@ from langchain_openai import ChatOpenAI
 
 # Native Python uses localhost on every OS; Docker Compose provides the service
 # hostname. Do not probe Ollama during API module import/startup.
-ollama_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").strip()
+ollama_url = (os.getenv("OLLAMA_BASE_URL") or "http://localhost:11434").strip()
 local_llm = ChatOllama(
     model="qwen2.5-coder:3b-instruct",
     base_url=ollama_url,
