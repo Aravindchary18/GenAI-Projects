@@ -302,7 +302,7 @@ st.session_state.setdefault(
 
 # Six tabs: the new assistant is additive.
 
-tab_ai, tab_chat, tab_resume, tab_skill, tab_roadmap, tab_web, tab_helpdesk = st.tabs(
+tab_ai, tab_chat, tab_resume, tab_skill, tab_roadmap, tab_web = st.tabs(
     [
         "AI Assistant",
         "Chat",
@@ -310,7 +310,6 @@ tab_ai, tab_chat, tab_resume, tab_skill, tab_roadmap, tab_web, tab_helpdesk = st
         "Skill Gap",
         "Career roadmap",
         "Web Search",
-        "Helpdesk",
     ]
 )
 
@@ -993,44 +992,3 @@ with tab_web:
                 st.error(
                     f"Voice search failed: {exc}"
                 )
-
-
-# ============================================================
-# TAB 7 — MULTILINGUAL HUMAN-ROUTED HELPDESK
-# ============================================================
-
-with tab_helpdesk:
-
-    st.subheader("Multilingual Helpdesk")
-    st.write(
-        "Submit a request in Hindi, Bangla, or English. It will be classified "
-        "and routed to the configured support destination for manual follow-up."
-    )
-    helpdesk_question = st.text_area(
-        "How can we help?",
-        max_chars=10000,
-        key="helpdesk_question",
-    )
-    if st.button("Submit help request", key="submit_helpdesk"):
-        if not helpdesk_question.strip():
-            st.warning("Enter your request before submitting.")
-        else:
-            try:
-                result = assistant_api_request(
-                    "POST", "/assistant/tasks/helpdesk",
-                    payload={"question": helpdesk_question},
-                )
-                st.success(result.get("message", "Your request was submitted for review."))
-                st.write(f"**Reference ID:** {result.get('ticket_id', 'Unavailable')}")
-                st.write(f"**Status:** {result.get('status', 'Unavailable')}")
-                st.write(f"**Language:** {result.get('language', 'Unavailable')}")
-                st.write(f"**Category:** {result.get('problem_type', 'Unavailable')}")
-                st.write(
-                    "**Routing destination:** "
-                    f"{result.get('routing_destination', 'Unavailable')}"
-                )
-            except requests.HTTPError as exc:
-                detail = exc.response.text[:1500] if exc.response is not None else ""
-                st.error(f"Helpdesk submission failed: {exc}. {detail}")
-            except Exception as exc:
-                st.error(f"Could not submit the help request: {exc}")

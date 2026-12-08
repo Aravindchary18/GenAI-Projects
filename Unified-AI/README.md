@@ -281,58 +281,49 @@ This project explores practical engineering challenges in building LLM-powered a
 - Exposing AI workflows through structured REST APIs and streaming responses.
 - Evaluating model behavior using repeatable test cases.
 
-## Multilingual Helpdesk
+## 9. Installation
 
-The helpdesk accepts Hindi, Bangla, and English requests for manual follow-up. It does not generate customer answers or use document retrieval. The existing LLM and fallback receive a classification-only prompt and return the language and one permitted problem type as JSON. Python validates that result and maps the category through `ROUTES` in `backend/services/helpdesk_service.py` to a routing destination.
+### Python
 
-The categories are `account_access`, `technical`, `billing`, and `general`. The default destinations are category queue identifiers; they are not employee names or employee records. During deployment, configure the actual employee assignment using the organization's employee directory. SQLite stores the original question, language, category (`problem_type`), routing destination, ticket ID, open status, and creation timestamp. The authenticated API is `POST /assistant/tasks/helpdesk`; its confirmation includes the ticket ID, status, language, category, and routing destination.
+Use Python 3.11. From the `Unified-AI` directory, create and activate a virtual environment, then install the backend and frontend dependencies:
 
-### Clean installation and local startup
-
-Requirements: Python 3.11, an Ollama installation, a BharatCode API key, and a Tavily API key. No `.env` file or SQLite database is included. Set secrets in each shell's environment; do not commit them. The app imports its existing web-search tool at startup, so `TAVILY_AKEY` must be set even if you only plan to use the helpdesk. The configured local Ollama model (`qwen2.5-coder:3b-instruct`) is the fallback and must be available before starting the backend.
-
-Install Ollama from the [official download page](https://ollama.com/download). Start its service in a separate terminal with `ollama serve` if it is not already running, then download the configured fallback model:
-
-```powershell
-ollama pull qwen2.5-coder:3b-instruct
-```
-
-The backend initializes this fallback at import time, so the Ollama service and model must be ready before FastAPI starts.
-
-On Windows PowerShell, from the repository root:
-
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
+```bash
+python -m venv .venv
+# macOS/Linux
+source .venv/bin/activate
+# Windows PowerShell: .venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install -r backend\requirements.txt
-python -m pip install -r frontend\requirements.txt
-python -m pip check
+python -m pip install -r backend/requirements.txt -r frontend/requirements.txt
 ```
 
-In a backend PowerShell window, configure the existing LLM credential and a random assistant token of at least 32 characters, then start FastAPI:
+Set `bharat_akey` and `TAVILY_AKEY` in the backend environment, along with an `ASSISTANT_API_TOKEN` of at least 32 characters. Start Qdrant and Ollama separately, and set `QDRANT_URL` if Qdrant is not available at the default local address. From `backend/`, start the API with `uvicorn main:app --host 127.0.0.1 --port 8000`. In another terminal, activate the same environment, set `ASSISTANT_API_TOKEN` and `FASTAPI_URL=http://127.0.0.1:8000`, then from `frontend/` run `streamlit run streamlit_app.py`. Open the local URL printed by Streamlit.
 
-```powershell
-$env:bharat_akey = "<your BharatCode API key>"
-$env:TAVILY_AKEY = "<your Tavily API key>"
-$env:ASSISTANT_API_TOKEN = "<random token, at least 32 characters>"
-Set-Location backend
-uvicorn main:app --host 127.0.0.1 --port 8000
+### Docker Compose
+
+The existing `docker-compose.yml` builds and starts the FastAPI backend and Streamlit frontend, and starts Qdrant and Ollama using their published container images. It exposes the frontend at port `8501`, the API at `8000`, Qdrant at `6333`, and Ollama at `11434`. Qdrant and Ollama data are kept in the named `qdrant_data` and `ollama_data` volumes. The backend image installs the Python requirements and downloads `BAAI/bge-reranker-base` during its build.
+
+Create `Unified-AI/.env` before starting Compose. Compose passes this file to both the backend and frontend. At minimum, configure the BharatCode key, Tavily key, and a random assistant token of at least 32 characters:
+
+```dotenv
+bharat_akey=your_bharatcode_api_key
+TAVILY_AKEY=your_tavily_api_key
+ASSISTANT_API_TOKEN=replace_with_a_random_token_at_least_32_characters
 ```
 
-In a second PowerShell window opened at the repository root, activate the same `.venv`, set the same token and the local backend URL, then start Streamlit:
+You can also set `ASSISTANT_OWNER_ID` for a stable single-user identity, or `ASSISTANT_API_TOKENS` to configure multiple token-to-owner mappings. Keep real credentials out of source control. From the `Unified-AI` directory, start the services with:
 
-```powershell
-.\.venv\Scripts\Activate.ps1
-$env:ASSISTANT_API_TOKEN = "<same random token>"
-$env:FASTAPI_URL = "http://127.0.0.1:8000"
-Set-Location frontend
-streamlit run streamlit_app.py
+```bash
+docker compose up --build -d
 ```
 
-Open the Streamlit address shown in its output and use the Helpdesk tab. For Bash, create/activate the venv with `python3.11 -m venv .venv` and `source .venv/bin/activate`, use `/` in dependency paths, and export `bharat_akey`, `TAVILY_AKEY`, and `ASSISTANT_API_TOKEN` in the backend shell, and `FASTAPI_URL` plus `ASSISTANT_API_TOKEN` in the frontend shell before running `uvicorn main:app --host 127.0.0.1 --port 8000` from `backend/` and `streamlit run streamlit_app.py` from `frontend/`.
+The backend uses Ollama models `qwen2.5-coder:3b-instruct` and `qwen3:4b`. After the Ollama container is running, fetch both models into its persistent volume:
 
-Run the focused mocked-LLM tests from `backend/` with `python -m unittest evals.tests.test_helpdesk_routing`. They use a temporary SQLite database and do not require provider credentials.
+```bash
+docker compose exec ollama ollama pull qwen2.5-coder:3b-instruct
+docker compose exec ollama ollama pull qwen3:4b
+```
+
+Then open [http://localhost:8501](http://localhost:8501). The API is available at [http://localhost:8000](http://localhost:8000), and Qdrant's HTTP endpoint at [http://localhost:6333](http://localhost:6333). Use `docker compose logs -f backend` to follow backend startup logs.
 
 ---
 

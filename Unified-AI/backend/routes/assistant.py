@@ -5,7 +5,6 @@ import re
 from typing import Any, Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Path, status
-from pydantic import BaseModel, Field
 
 from schemas.assistant_schemas import AssistantResumeRequest, AssistantTaskRequest
 from security.assistant_auth import (
@@ -13,7 +12,6 @@ from security.assistant_auth import (
     default_owner_id,
     require_assistant_token,
 )
-from services.helpdesk_service import submit_help_request
 
 router = APIRouter(
     prefix="/assistant/tasks",
@@ -21,33 +19,6 @@ router = APIRouter(
 )
 
 _THREAD_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
-
-
-class HelpdeskRequest(BaseModel):
-    question: str = Field(min_length=1, max_length=10000)
-
-
-@router.post("/helpdesk", status_code=status.HTTP_201_CREATED)
-def create_helpdesk_request(
-    request: HelpdeskRequest,
-    owner_id: str = Depends(require_assistant_token),
-) -> dict[str, Any]:
-    """Classify and store a help request for a human employee to handle."""
-    del owner_id  # Authentication is required; tickets are shared helpdesk records.
-    try:
-        saved = submit_help_request(request.question)
-        return {
-            "ticket_id": saved["ticket_id"],
-            "status": saved["status"],
-            "language": saved["language"],
-            "problem_type": saved["problem_type"],
-            "routing_destination": saved["routing_destination"],
-            "message": "Your request was submitted for review.",
-        }
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except Exception as exc:
-        raise _workflow_error(exc) from exc
 
 
 def _load_graph_functions() -> tuple[Callable[..., dict[str, Any]], ...]:
