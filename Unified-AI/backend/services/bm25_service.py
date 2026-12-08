@@ -38,7 +38,7 @@ def normalize_document_ids(document_ids: DocumentIds) -> list[str]:
 
 
 def _tokenize(text: str) -> list[str]:
-    return re.findall(r"[\\w'-]+", (text or "").casefold(), flags=re.UNICODE)
+    return re.findall(r"[\w'-]+", (text or "").casefold(), flags=re.UNICODE)
 
 
 def _load_document_index(document_id: str, owner_id: str):
