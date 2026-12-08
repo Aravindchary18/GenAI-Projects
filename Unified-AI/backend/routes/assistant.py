@@ -70,7 +70,7 @@ def _workflow_error(exc: Exception) -> HTTPException:
     if isinstance(exc, ImportError):
         return HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Assistant workflow dependencies are unavailable. Install backend/assistant_requirements.txt.",
+            detail="Assistant workflow dependencies are unavailable. Install backend/requirements.txt.",
         )
     # Do not leak tracebacks, credentials, provider payloads or internal paths.
     return HTTPException(

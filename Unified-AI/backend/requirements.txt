@@ -30,6 +30,12 @@ langchain
 
 langgraph
 
+langgraph-checkpoint-sqlite
+
+mcp>=2,<3
+
+rapidfuzz
+
 httpx
 
 playwright

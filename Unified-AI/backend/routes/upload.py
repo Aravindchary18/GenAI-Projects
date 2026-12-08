@@ -39,16 +39,17 @@ qdrant = QdrantClient(
 
 COLLECTION_NAME="documents"
 
-if not qdrant.collection_exists(COLLECTION_NAME):
-   
-    qdrant.create_collection(
-        
-        collection_name=COLLECTION_NAME,
-        
-        vectors_config=VectorParams(size=384,
-                                    distance=Distance.COSINE)
+def _ensure_collection():
+    """Create the document collection on first upload, not during app import."""
+    if not qdrant.collection_exists(COLLECTION_NAME):
+        qdrant.create_collection(
+            collection_name=COLLECTION_NAME,
+            vectors_config=VectorParams(
+                size=384,
+                distance=Distance.COSINE,
+            ),
+        )
 
-                             )
 os.makedirs("uploads",
             exist_ok=True)
 
@@ -60,6 +61,8 @@ async def upload_file(
 ):
 
     try:
+
+        _ensure_collection()
 
         if not file.filename.lower().endswith(".pdf"):        
            raise HTTPException(

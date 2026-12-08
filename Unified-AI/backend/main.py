@@ -7,6 +7,7 @@ from routes.career_mentor import router as  career_router
 from routes.web_search import router as web_search_router
 from routes.memory import router as memory_router
 from routes.approvals import router as approvals_router
+from routes.integrations import router as integrations_router
 from services.cache_service import create_cache_db
 from services.memory_service import init_memory_db
 from services.approval_service import init_approval_db
@@ -23,6 +24,7 @@ app.include_router(career_router)
 app.include_router(web_search_router)
 app.include_router(memory_router)
 app.include_router(approvals_router)
+app.include_router(integrations_router)
 app.include_router(assistant_router)
 
 @app.on_event("startup")
