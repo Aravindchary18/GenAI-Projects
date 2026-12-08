@@ -19,7 +19,7 @@ permissions:
 jobs:
   backend-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -55,6 +55,9 @@ jobs:
 
       - name: Check dependency consistency
         run: python -m pip check
+
+      - name: Build backend and frontend Docker images
+        run: docker compose -f Unified-AI/docker-compose.yml build backend frontend
 
       - name: Validate Docker Compose configuration
         shell: bash
