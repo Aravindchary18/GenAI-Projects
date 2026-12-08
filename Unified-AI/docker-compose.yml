@@ -1,82 +1,62 @@
-version: "3.9"
-
 services:
   backend:
-      build:
-        context: ./backend
-        dockerfile: Dockerfile
-      
-      container_name: genai_backend
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: genai_backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      OLLAMA_BASE_URL: http://ollama:11434
+      UNIFIED_AI_DB_PATH: /app/data/assistant.sqlite3
+      UNIFIED_AI_CACHE_DB_PATH: /app/data/cache.db
+      UNIFIED_AI_CORS_ORIGINS: http://localhost:8501,http://127.0.0.1:8501
+    volumes:
+      - backend_data:/app/data
+    depends_on:
+      - qdrant
+      - ollama
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 500s
 
-      ports:
-        - "8000:8000"
-      env_file:
-        - .env
-
-      volumes:
-        - ./backend/cache.db:/app/cache.db
-      depends_on:
-
-        - qdrant
-
-        - ollama
-
-      healthcheck:
-        test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/', timeout=3)"]
-        interval: 10s
-        timeout: 5s 
-        retries: 10
-        start_period: 500s
-     
-        
-   
   frontend:
-      build:
-        context: ./frontend
-        dockerfile: Dockerfile
-
-      container_name: genai_frontend
-
-      ports:
-        - "8501:8501"
-      
-      env_file:
-        - .env
-        
-      environment:
-        FASTAPI_URL: http://backend:8000
-
-      depends_on:
-        - backend
-    
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: genai_frontend
+    ports:
+      - "8501:8501"
+    env_file:
+      - .env
+    environment:
+      FASTAPI_URL: http://backend:8000
+    depends_on:
+      - backend
 
   qdrant:
-      image: qdrant/qdrant
-
-      container_name: qdrant
-
-      ports:
-        - "6333:6333"
-
-      volumes:
-        - qdrant_data:/qdrant/storage
+    image: qdrant/qdrant
+    container_name: qdrant
+    ports:
+      - "6333:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
 
   ollama:
-      image: ollama/ollama
-
-      container_name: ollama
-
-      ports:
-        - "11434:11434"
-
-      volumes:
-        - ollama_data:/root/.ollama
+    image: ollama/ollama
+    container_name: ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
 
 volumes:
-      
-      qdrant_data:
-
-      ollama_data:
-       
-
-    
+  backend_data:
+  qdrant_data:
+  ollama_data:

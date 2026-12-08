@@ -1,7 +1,6 @@
 
 from __future__ import annotations
 
-import os
 import sqlite3
 import unicodedata
 import uuid
@@ -26,7 +25,11 @@ def _now() -> str:
 
 
 def _owner_id(owner_id: str | None = None) -> str:
-    value = (owner_id or os.getenv("ASSISTANT_OWNER_ID", "local-user")).strip()
+    if owner_id is None:
+        from security.assistant_auth import current_owner_id
+
+        owner_id = current_owner_id()
+    value = owner_id.strip()
     if not value or len(value) > 120:
         raise ValueError("owner_id must contain 1 to 120 characters.")
     return value

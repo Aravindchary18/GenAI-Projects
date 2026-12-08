@@ -24,6 +24,7 @@ from services.assistant_llm import (
     get_assistant_chat_model,
     get_assistant_tool_model,
 )
+from security.assistant_auth import authenticated_identity, default_owner_id
 
 
 MAX_LLM_TURNS = 12
@@ -527,14 +528,17 @@ def execute_mcp_tool_calls_node(
                     pending_approval.get("approval_id") or ""
                 )
 
-            result = execute_mcp_tool_call(
-                name,
-                arguments,
-                user_request=user_request,
-                selected_document_ids=selected_ids,
-                discovered_tool_names=discovered,
-                approval_id=approval_id,
-            )
+            with authenticated_identity(
+                str(state.get("owner_id") or default_owner_id())
+            ):
+                result = execute_mcp_tool_call(
+                    name,
+                    arguments,
+                    user_request=user_request,
+                    selected_document_ids=selected_ids,
+                    discovered_tool_names=discovered,
+                    approval_id=approval_id,
+                )
 
             content = tool_result_text(result)
 

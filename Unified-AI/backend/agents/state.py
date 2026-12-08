@@ -52,6 +52,7 @@ class ToolCallRecord(TypedDict, total=False):
 class AssistantState(TypedDict, total=False):
 
     workflow_id: str
+    owner_id: str
     request_id: str
     user_request: str
 

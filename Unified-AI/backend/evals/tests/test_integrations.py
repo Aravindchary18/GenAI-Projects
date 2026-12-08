@@ -4,11 +4,13 @@ from __future__ import annotations
 import base64
 import email
 import email.policy
+import asyncio
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from services.gmail_service import build_raw_message, send_draft_after_approval
-from tools.browser_tools import _safe_filename, validate_public_url
+from playwright.async_api import TimeoutError as PlaywrightTimeoutError
+from tools.browser_tools import _safe_filename, play_youtube_video, validate_public_url
 
 
 class BrowserSafetyTests(unittest.TestCase):
@@ -36,6 +38,80 @@ class BrowserSafetyTests(unittest.TestCase):
 
     def test_filename_is_sanitized_and_pdf_extension_added(self):
         self.assertEqual(_safe_filename("../../study notes"), "study_notes.pdf")
+
+    def test_youtube_waits_for_attached_video_element(self):
+        async def run():
+            playwright = MagicMock()
+            playwright.stop = AsyncMock()
+            browser = MagicMock()
+            browser.close = AsyncMock()
+            context = MagicMock()
+            context.close = AsyncMock()
+            page = MagicMock()
+            page.goto = AsyncMock()
+            page.wait_for_selector = AsyncMock()
+            page.title = AsyncMock(return_value="Test video")
+            page.url = "https://www.youtube.com/watch?v=test"
+            player = MagicMock()
+            player.first.evaluate = AsyncMock(return_value=False)
+            page.locator = MagicMock(return_value=player)
+            with patch(
+                "tools.browser_tools._new_page",
+                new=AsyncMock(return_value=(playwright, browser, context, page)),
+            ), patch(
+                "tools.browser_tools.validate_public_url",
+                side_effect=lambda url: url,
+            ):
+                result = await play_youtube_video(
+                    "https://www.youtube.com/watch?v=test"
+                )
+            page.wait_for_selector.assert_awaited_once_with(
+                "video", state="attached", timeout=20000
+            )
+            page.goto.assert_awaited_once_with(
+                "https://www.youtube.com/watch?v=test",
+                wait_until="commit",
+                timeout=35000,
+            )
+            self.assertFalse(result["playback_started"])
+            self.assertEqual(result["title"], "Test video")
+            context.close.assert_awaited_once()
+            browser.close.assert_awaited_once()
+            playwright.stop.assert_awaited_once()
+
+        asyncio.run(run())
+
+    def test_youtube_reports_no_player_without_claiming_playback(self):
+        async def run():
+            playwright = MagicMock()
+            playwright.stop = AsyncMock()
+            browser = MagicMock()
+            browser.close = AsyncMock()
+            context = MagicMock()
+            context.close = AsyncMock()
+            page = MagicMock()
+            page.goto = AsyncMock()
+            page.wait_for_selector = AsyncMock(side_effect=PlaywrightTimeoutError("no player"))
+            page.title = AsyncMock(return_value="")
+            page.url = "https://www.youtube.com/watch?v=test"
+            with patch(
+                "tools.browser_tools._new_page",
+                new=AsyncMock(return_value=(playwright, browser, context, page)),
+            ), patch(
+                "tools.browser_tools.validate_public_url",
+                side_effect=lambda url: url,
+            ):
+                result = await play_youtube_video(
+                    "https://www.youtube.com/watch?v=test"
+                )
+            self.assertFalse(result["player_available"])
+            self.assertFalse(result["playback_started"])
+            self.assertIn("No playback occurred", result["note"])
+            context.close.assert_awaited_once()
+            browser.close.assert_awaited_once()
+            playwright.stop.assert_awaited_once()
+
+        asyncio.run(run())
 
 
 class GmailMessageTests(unittest.TestCase):

@@ -21,14 +21,14 @@ from agents.tool_registry import (
 def _mcp_call(
     tool_name: str,
     arguments: dict[str, Any] | None = None,
+    owner_id: str | None = None,
 ) -> dict[str, Any]:
 
     from agents.mcp_client import call_tool_sync
+    from security.assistant_auth import authenticated_identity, default_owner_id
 
-    return call_tool_sync(
-        tool_name,
-        arguments or {},
-    )
+    with authenticated_identity(owner_id or default_owner_id()):
+        return call_tool_sync(tool_name, arguments or {})
 
 
 def _parse_json_text(value: str) -> dict[str, Any]:
@@ -78,6 +78,7 @@ def _document_node(
         listed = _mcp_call(
             "list_uploaded_documents",
             {},
+            str(state.get("owner_id") or "") or None,
         )
 
         list_payload = _parse_json_text(
@@ -142,6 +143,7 @@ def _document_node(
                 "question": question,
                 "document_ids": ids,
             },
+            str(state.get("owner_id") or "") or None,
         )
 
         payload = _parse_json_text(
@@ -209,6 +211,7 @@ def _research_node(
         result = _mcp_call(
             "research_web_fresh",
             {"query": query},
+            str(state.get("owner_id") or "") or None,
         )
 
         answer = str(
@@ -587,6 +590,7 @@ def _execute_automation(
         result = _mcp_call(
             tool_name,
             clean_arguments,
+            str(state.get("owner_id") or "") or None,
         )
 
         parsed = _parse_json_text(

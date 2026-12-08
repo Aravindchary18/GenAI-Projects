@@ -8,6 +8,14 @@ RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/wh
 
 RUN pip install --no-cache-dir -r requirements.txt
 
+# Playwright's bundled Node runtime requires libatomic on Debian slim.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libatomic1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install the Chromium runtime used by the isolated Playwright browser tools.
+RUN python -m playwright install --with-deps chromium
+
 RUN python -c "from huggingface_hub import snapshot_download; snapshot_download('BAAI/bge-reranker-base', local_dir='/models/bge-reranker-base')"
 
 COPY . .

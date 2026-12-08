@@ -6,6 +6,11 @@ from typing import Any
 
 from mcp.server import MCPServer
 
+from security.assistant_auth import authenticated_identity, current_owner_id
+from security.document_access import (
+    assert_documents_owned,
+    document_filter,
+)
 
 mcp_server = MCPServer(
     "Unified AI Workspace",
@@ -39,6 +44,7 @@ def _get_uploaded_documents() -> list[dict[str, Any]]:
     if not qdrant.collection_exists(COLLECTION_NAME):
         return []
 
+    owner_id = current_owner_id()
     documents: dict[str, dict[str, Any]] = {}
 
     offset = None
@@ -47,6 +53,7 @@ def _get_uploaded_documents() -> list[dict[str, Any]]:
 
         points, next_offset = qdrant.scroll(
             collection_name=COLLECTION_NAME,
+            scroll_filter=document_filter(owner_id),
             limit=256,
             offset=offset,
             with_payload=["document_id", "source"],
@@ -95,10 +102,7 @@ def search_uploaded_documents(
     document_ids: list[str],
 ) -> str:
     """
-    Search selected uploaded PDFs using the existing RAG pipeline.
-
-    The existing rag_pipeline accepts one document ID at a time,
-    so selected documents are queried individually.
+    Search selected uploaded PDFs using one multi-document RAG pipeline call.
     """
 
     if not isinstance(question, str) or not question.strip():
@@ -121,41 +125,30 @@ def search_uploaded_documents(
         item.strip() for item in document_ids
     ))
 
+    from services.retrieval_service import qdrant, COLLECTION_NAME
+    owner_id = current_owner_id()
+    assert_documents_owned(
+        qdrant,
+        selected_ids,
+        owner_id,
+        collection_name=COLLECTION_NAME,
+    )
+
     from services.rag_service import rag_pipeline
 
-    answers = []
-
-    for document_id in selected_ids:
-
-        # Existing RAG pipeline returns a streaming generator.
+    with authenticated_identity(owner_id):
         stream = rag_pipeline(
             question.strip(),
-            document_id,
+            selected_ids,
         )
 
         if isinstance(stream, str):
             answer = stream
         else:
-            answer = "".join(
-                str(chunk) for chunk in stream
-            )
-
-        answers.append({
-            "document_id": document_id,
-            "answer": answer,
-        })
-
-    combined_answer = "\n\n".join(
-        (
-            f"Document ID: {item['document_id']}\n"
-            f"{item['answer']}"
-        )
-        for item in answers
-    )
+            answer = "".join(str(chunk) for chunk in stream)
 
     return _json({
-        "answer": combined_answer,
-        "answers": answers,
+        "answer": answer,
         "document_ids": selected_ids,
     })
 
@@ -191,6 +184,7 @@ def remember_user_fact(
         category=category,
         memory_key=memory_key,
         memory_value=memory_value,
+        owner_id=current_owner_id(),
     )
 
     return _json({
@@ -213,6 +207,7 @@ def search_user_memory(
     results = list_memories(
         query=query or None,
         limit=bounded_limit,
+        owner_id=current_owner_id(),
     )
 
     return _json({
@@ -236,6 +231,7 @@ def update_user_memory(
         memory_key=memory_key,
         memory_value=memory_value,
         category=category,
+        owner_id=current_owner_id(),
     )
 
     if record is None:
@@ -256,7 +252,10 @@ def forget_user_memory(memory_id: str) -> str:
 
     from services.memory_service import delete_memory
 
-    deleted = delete_memory(memory_id)
+    deleted = delete_memory(
+        memory_id,
+        owner_id=current_owner_id(),
+    )
 
     return _json({
         "deleted": deleted,
