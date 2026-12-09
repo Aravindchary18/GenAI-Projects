@@ -15,11 +15,15 @@ llm = build_local_first_llm(ollama_url=ollama_url)
 
 agent = create_agent(
     model=llm,
-    tools=[web_search_tool],
-    system_prompt = WEB_SEARCH_SYSTEM_PROMPT
+    tools=[web_search_tool] if web_search_tool is not None else [],
+    system_prompt=WEB_SEARCH_SYSTEM_PROMPT,
 )
 
-def ask_agent(question:  str)->str:
+def ask_agent(question: str) -> str:
+    if web_search_tool is None:
+        raise RuntimeError(
+            "Web research is not configured. Add TAVILY_AKEY to Unified-AI/.env and restart the backend."
+        )
     cached = get_cached_answer(question)
     if cached:
         return cached
