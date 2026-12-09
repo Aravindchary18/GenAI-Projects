@@ -79,6 +79,28 @@ def main() -> None:
     wait_for_service("Qdrant", f"{QDRANT_URL}/readyz")
     wait_for_service("Ollama", f"{OLLAMA_URL}/api/version")
 
+    # Importing optional career and web-search integrations must not require
+    # hosted API credentials when the documented local-only mode is selected.
+    openapi_response = requests.get(f"{BASE_URL}/openapi.json", timeout=20)
+    if openapi_response.status_code != 200:
+        raise RuntimeError(
+            f"FastAPI OpenAPI schema failed: HTTP {openapi_response.status_code}"
+        )
+    registered_paths = set(openapi_response.json().get("paths", {}))
+    required_optional_routes = {
+        "/career_mentor/analyze",
+        "/career_mentor/skill-gap",
+        "/career_mentor/roadmap",
+        "/websearch/search",
+    }
+    missing_routes = sorted(required_optional_routes - registered_paths)
+    if missing_routes:
+        raise RuntimeError(
+            "Optional career/web-research routes were not imported: "
+            + ", ".join(missing_routes)
+        )
+    print("OPTIONAL_ROUTE_IMPORT_PASS: career and web-research routes load without hosted API credentials.")
+
     headers = {"X-Assistant-Token": token}
     with tempfile.TemporaryDirectory(prefix="unified-ai-compose-smoke-") as temp_dir:
         pdf_path = Path(temp_dir) / "unified-ai-compose-smoke.pdf"
