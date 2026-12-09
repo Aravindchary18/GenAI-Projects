@@ -66,7 +66,7 @@ class TestOptionalHostedCareerProvider(unittest.TestCase):
         self.assertIs(result, local_instance.with_fallbacks.return_value)
 
     def test_blank_primary_key_falls_back_to_supported_alias(self):
-        os.environ["bharat_akey"] = "test-primary-key"
+        os.environ["bharat_akey"] = ""
         os.environ["BHARATCODE_API_KEY"] = "test-alias-key"
         local_instance = MagicMock(name="local_ollama")
         hosted_instance = MagicMock(name="hosted_fallback")
@@ -76,7 +76,7 @@ class TestOptionalHostedCareerProvider(unittest.TestCase):
         ):
             build_local_first_llm(ollama_url="http://localhost:11434")
         hosted.assert_called_once()
-        self.assertEqual(hosted.call_args.kwargs["api_key"], "test-primary-key")
+        self.assertEqual(hosted.call_args.kwargs["api_key"], "test-alias-key")
 
 
 if __name__ == "__main__":
