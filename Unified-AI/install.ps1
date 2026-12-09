@@ -75,6 +75,8 @@ if (-not (Get-Command ollama -ErrorAction SilentlyContinue)) {
 if (-not $SkipModelDownloads) {
     & ollama pull qwen2.5-coder:3b-instruct
     if ($LASTEXITCODE) { throw 'Could not download configured Ollama model qwen2.5-coder:3b-instruct.' }
+    & ollama pull qwen3:4b
+    if ($LASTEXITCODE) { throw 'Could not download the Qwen3 model required by the career mentor endpoints.' }
 $env:HF_HOME = Join-Path $root 'models\huggingface'
     & $venvPython -c "from sentence_transformers import SentenceTransformer, CrossEncoder; SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2'); CrossEncoder('BAAI/bge-reranker-base'); print('Embedding and reranker models cached.')"
     if ($LASTEXITCODE) { throw 'Could not cache the configured sentence-transformer and BGE reranker models.' }
