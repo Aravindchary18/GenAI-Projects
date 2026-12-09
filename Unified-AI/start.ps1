@@ -59,7 +59,23 @@ if (-not $ServicesOnly) {
             $commandLine = ($spec.arguments -join ' ')
             $stdout = Join-Path $stateDir "$($spec.name).out.log"
             $stderr = Join-Path $stateDir "$($spec.name).err.log"
-            $p = Start-Process -FilePath $pythonExe -ArgumentList $spec.arguments -WorkingDirectory $spec.cwd -WindowStyle Hidden -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+            $previousHeadless = $env:STREAMLIT_SERVER_HEADLESS
+            if ($spec.name -eq 'frontend') {
+                # Suppress Streamlit's first-run email prompt so the hidden
+                # launcher can start the server non-interactively on Windows.
+                $env:STREAMLIT_SERVER_HEADLESS = 'true'
+            }
+            try {
+                $p = Start-Process -FilePath $pythonExe -ArgumentList $spec.arguments -WorkingDirectory $spec.cwd -WindowStyle Hidden -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+            }
+            finally {
+                if ($null -eq $previousHeadless) {
+                    Remove-Item Env:STREAMLIT_SERVER_HEADLESS -ErrorAction SilentlyContinue
+                }
+                else {
+                    $env:STREAMLIT_SERVER_HEADLESS = $previousHeadless
+                }
+            }
             if (-not $p -or $p.Id -le 0) { throw "Could not create the $($spec.name) process." }
             $started += @{ kind='process'; pid=$p.Id; name=$spec.name; command=$commandLine }
             Save-StartedProcesses

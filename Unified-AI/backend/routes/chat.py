@@ -72,7 +72,28 @@ def chat(
 
 
 def _owned_rag_stream(question: str, document_id: str, owner_id: str):
+    """Stream RAG chunks without carrying a ContextVar token across yields.
+
+    Starlette may advance a synchronous streaming iterator in different worker
+    thread contexts. Keep the authenticated identity scoped to each call to
+    next(), then reset it before yielding the chunk to the response iterator.
+    """
     from services.rag_service import rag_pipeline
 
+    # rag_pipeline performs retrieval eagerly before returning the model
+    # iterator, so bind the owner for construction as well as iteration.
     with authenticated_identity(owner_id):
-        yield from rag_pipeline(question, document_id)
+        source = iter(rag_pipeline(question, document_id))
+    try:
+        while True:
+            try:
+                with authenticated_identity(owner_id):
+                    chunk = next(source)
+            except StopIteration:
+                return
+            yield chunk
+    finally:
+        close = getattr(source, "close", None)
+        if callable(close):
+            with authenticated_identity(owner_id):
+                close()
