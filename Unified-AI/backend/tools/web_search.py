@@ -11,20 +11,26 @@ _TAVILY_API_KEY = (
     or os.getenv("TAVILY_API_KEY", "").strip()
 )
 
-# Tavily is optional. Do not stop FastAPI startup because a local-only
-# deployment has no search credential; the web-research route reports that
-# this integration is unavailable when a user explicitly invokes it.
-web_search_tool = None
-if _TAVILY_API_KEY:
+def build_web_search_tool(api_key: str | None):
+    """Create Tavily only when credentials exist; local-only startup stays usable."""
+    key = (api_key or "").strip()
+    if not key:
+        return None
     from langchain_tavily import TavilySearch
 
-    web_search_tool = TavilySearch(
-        tavily_api_key=_TAVILY_API_KEY,
+    return TavilySearch(
+        tavily_api_key=key,
         max_results=3,
         topic="general",
         search_depth="fast",
         timeout=180,
     )
+
+
+# Tavily is optional. Do not stop FastAPI startup because a local-only
+# deployment has no search credential; the web-research route reports that
+# this integration is unavailable when a user explicitly invokes it.
+web_search_tool = build_web_search_tool(_TAVILY_API_KEY)
 
 
 def require_web_search_tool():
