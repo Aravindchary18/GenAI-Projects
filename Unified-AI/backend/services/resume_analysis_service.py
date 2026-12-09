@@ -35,7 +35,7 @@ Json Format :
 
 Resume :
 {resume_text}
-"""
+\n/no_think\n"""
     
 
 
