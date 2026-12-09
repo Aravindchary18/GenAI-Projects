@@ -534,8 +534,8 @@ Implemented components include LangGraph orchestration, the MCP client/server an
 
 The following checks passed on the merged `main` revision:
 
-- [Unified AI verification run #75](https://github.com/Aravindchary18/GenAI-Projects/actions/runs/48291909724): 72 backend tests, Python compilation, dependency consistency, Docker image builds, Compose configuration, and a complete Compose smoke test.
-- [Windows installer run #11](https://github.com/Aravindchary18/GenAI-Projects/actions/runs/48291910362): the README PowerShell installer completed; the launcher started FastAPI and Streamlit headlessly; API routes and optional-integration behaviour passed against disposable Qdrant/Ollama health stubs.
+- [Unified AI verification run #78](https://github.com/Aravindchary18/GenAI-Projects/actions/runs/48306236931): 72 backend tests, Python compilation, dependency consistency, Docker image builds, Compose configuration, and a complete Compose smoke test.
+- [Windows installer run #14](https://github.com/Aravindchary18/GenAI-Projects/actions/runs/48306236938): the README PowerShell installer completed; the launcher started FastAPI and Streamlit headlessly; API routes and optional-integration behaviour passed against disposable Qdrant/Ollama health stubs.
 - [Live LangGraph/MCP agent run #4](https://github.com/Aravindchary18/GenAI-Projects/actions/runs/48295248919): the real local `qwen2.5-coder:3b-instruct` model selected tools, executed two sequential MCP calls, produced a final synthesis, and persisted state in SQLite with no reported errors.
 
 The Compose smoke test used real Qdrant and Ollama services. It verified FastAPI, Streamlit, Qdrant and Ollama health; authenticated upload of a synthetic PDF; embeddings; dense/vector and BM25 hybrid retrieval; BGE reranking; and a local-model answer containing the exact source reference `INV-TEST-1042`. It removed only the temporary smoke-test chunks afterwards. The same run exercised local Qwen3 resume analysis, skill-gap analysis and roadmap generation against a synthetic resume.
