@@ -74,7 +74,7 @@ Answer:
   "portfolio_projects": ["..."],
   "learning_resources": ["..."]
 }}
-"""
+\n/no_think\n"""
     
     
     response = llm.invoke(prompt)
