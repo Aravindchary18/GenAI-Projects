@@ -38,7 +38,6 @@ Job:
 {job_description}
 """
     
-    llm = local_llm.with_fallbacks([bllm])
         
     response = llm.invoke(prompt)
         
