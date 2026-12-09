@@ -13,10 +13,14 @@ ollama_url = (
 
 llm = build_local_first_llm(ollama_url=ollama_url)
 
-agent = create_agent(
-    model=llm,
-    tools=[web_search_tool] if web_search_tool is not None else [],
-    system_prompt=WEB_SEARCH_SYSTEM_PROMPT,
+agent = (
+    create_agent(
+        model=llm,
+        tools=[web_search_tool],
+        system_prompt=WEB_SEARCH_SYSTEM_PROMPT,
+    )
+    if web_search_tool is not None
+    else None
 )
 
 def ask_agent(question: str) -> str:
