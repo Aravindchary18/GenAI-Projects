@@ -1,0 +1,167 @@
+name: Unified AI Windows installer smoke test
+
+concurrency:
+  group: unified-ai-windows-smoke
+  cancel-in-progress: true
+
+on:
+  pull_request:
+    paths:
+      - "Unified-AI/**"
+      - ".github/workflows/unified-ai-windows-smoke.yml"
+  push:
+    branches: [main]
+    paths:
+      - "Unified-AI/**"
+      - ".github/workflows/unified-ai-windows-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-installer:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Prepare disposable Docker and Ollama command stubs
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stubDir = Join-Path $env:RUNNER_TEMP 'unified-ai-ci-stubs'
+          New-Item -ItemType Directory -Force -Path $stubDir | Out-Null
+          @'
+          @echo off
+          if /I "%1"=="info" exit /b 0
+          if /I "%1"=="ps" (
+            echo unified-ai-qdrant
+            exit /b 0
+          )
+          if /I "%1"=="inspect" (
+            echo true
+            exit /b 0
+          )
+          if /I "%1"=="start" exit /b 0
+          if /I "%1"=="run" (
+            echo ci-qdrant-stub
+            exit /b 0
+          )
+          if /I "%1"=="stop" exit /b 0
+          exit /b 0
+          '@ | Set-Content -LiteralPath (Join-Path $stubDir 'docker.cmd') -Encoding ASCII
+          @'
+          @echo off
+          if /I "%1"=="list" (
+            echo NAME ID SIZE MODIFIED
+            echo qwen2.5-coder:3b-instruct ci 1.9GB now
+            echo qwen3:4b ci 2.5GB now
+            exit /b 0
+          )
+          exit /b 0
+          '@ | Set-Content -LiteralPath (Join-Path $stubDir 'ollama.cmd') -Encoding ASCII
+          "UNIFIED_AI_CI_STUB_DIR=$stubDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "PATH=$stubDir;$env:PATH" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Start local health stubs for Qdrant and Ollama
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location Unified-AI
+          $qdrant = Start-Process -FilePath python -ArgumentList @('scripts/ci_service_stub.py','--port','6333') -PassThru -WindowStyle Hidden
+          $ollama = Start-Process -FilePath python -ArgumentList @('scripts/ci_service_stub.py','--port','11434') -PassThru -WindowStyle Hidden
+          $qdrant.Id | Out-File -FilePath "$env:RUNNER_TEMP\unified-ai-qdrant-stub.pid"
+          $ollama.Id | Out-File -FilePath "$env:RUNNER_TEMP\unified-ai-ollama-stub.pid"
+          for ($portAttempt = 0; $portAttempt -lt 30; $portAttempt++) {
+            $q = Test-NetConnection 127.0.0.1 -Port 6333 -WarningAction SilentlyContinue
+            $o = Test-NetConnection 127.0.0.1 -Port 11434 -WarningAction SilentlyContinue
+            if ($q.TcpTestSucceeded -and $o.TcpTestSucceeded) { break }
+            Start-Sleep -Seconds 1
+          }
+          if (-not (Test-NetConnection 127.0.0.1 -Port 6333 -WarningAction SilentlyContinue).TcpTestSucceeded) { throw "Qdrant service stub failed to start." }
+          if (-not (Test-NetConnection 127.0.0.1 -Port 11434 -WarningAction SilentlyContinue).TcpTestSucceeded) { throw "Ollama service stub failed to start." }
+
+      - name: Run the actual Windows README installer without downloading model weights
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location Unified-AI
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -SkipModelDownloads
+          if ($LASTEXITCODE -ne 0) { throw "Unified AI Windows installer failed." }
+
+      - name: Verify clean dependencies and Python compilation
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location Unified-AI
+          & .\.venv\Scripts\python.exe -m compileall -q backend frontend scripts
+          if ($LASTEXITCODE -ne 0) { throw "Unified AI clean Windows source failed Python compilation." }
+          & .\.venv\Scripts\python.exe -m pip check
+          if ($LASTEXITCODE -ne 0) { throw "Unified AI Windows environment has inconsistent dependencies." }
+
+      - name: Launch backend and Streamlit using the README start script
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location Unified-AI
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\start.ps1
+          if ($LASTEXITCODE -ne 0) { throw "Unified AI Windows start script failed." }
+
+      - name: Verify Windows app routes and optional integration behavior
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location Unified-AI
+          $ready = $false
+          for ($attempt = 0; $attempt -lt 90; $attempt++) {
+            try {
+              $openapi = Invoke-RestMethod -Uri 'http://127.0.0.1:8000/openapi.json' -TimeoutSec 5
+              $front = Invoke-WebRequest -Uri 'http://127.0.0.1:8501/_stcore/health' -UseBasicParsing -TimeoutSec 5
+              if ($front.StatusCode -eq 200) { $ready = $true; break }
+            } catch { Start-Sleep -Seconds 2 }
+          }
+          if (-not $ready) { throw "Windows README launch did not bring up FastAPI and Streamlit." }
+          $required = @('/upload','/chat','/career_mentor/analyze','/career_mentor/skill-gap','/career_mentor/roadmap','/websearch/search')
+          $paths = $openapi.paths.PSObject.Properties.Name
+          foreach ($path in $required) {
+            if ($paths -notcontains $path) { throw "Required FastAPI route is missing: $path" }
+          }
+          $envLines = Get-Content -LiteralPath '.env'
+          $tokenLine = $envLines | Where-Object { $_ -match '^ASSISTANT_API_TOKEN=' } | Select-Object -First 1
+          $token = ($tokenLine -replace '^ASSISTANT_API_TOKEN=', '').Trim()
+          if ($token.Length -lt 32) { throw "The Windows installer did not create a private API token." }
+          $gmail = Invoke-RestMethod -Uri 'http://127.0.0.1:8000/assistant/integrations/gmail/status' -Headers @{'X-Assistant-Token'=$token}
+          if ($gmail.connected -ne $false) { throw "Gmail should remain disconnected until OAuth is configured." }
+          try {
+            Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:8000/websearch/search' -ContentType 'application/json' -Body '{"question":"CI optional integration check"}' -TimeoutSec 20 | Out-Null
+            throw "Unconfigured Tavily unexpectedly returned success."
+          } catch {
+            $status = [int]$_.Exception.Response.StatusCode
+            $detail = $_.ErrorDetails.Message
+            if ($status -ne 503 -or $detail -notmatch 'TAVILY_AKEY') { throw "Unconfigured Tavily did not return the expected HTTP 503 message: $status $detail" }
+          }
+          Write-Host "WINDOWS_README_START_PASS: FastAPI, Streamlit, private token, document RAG routes, career routes and optional integration behavior passed."
+
+      - name: Stop the app and remove only CI stub processes
+        if: always()
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          Set-Location Unified-AI
+          if (Test-Path '.run\processes.json') {
+            powershell -NoProfile -ExecutionPolicy Bypass -File .\stop.ps1
+          }
+          foreach ($name in @('unified-ai-qdrant-stub.pid','unified-ai-ollama-stub.pid')) {
+            $pidPath = Join-Path $env:RUNNER_TEMP $name
+            if (Test-Path $pidPath) {
+              $processId = [int](Get-Content -LiteralPath $pidPath -Raw)
+              Stop-Process -Id $processId -Force -ErrorAction SilentlyContinue
+            }
+          }
