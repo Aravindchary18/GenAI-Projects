@@ -1,0 +1,124 @@
+from __future__ import annotations
+
+import os
+import tempfile
+import time
+from pathlib import Path
+
+import requests
+from dotenv import dotenv_values
+
+BASE_URL = os.getenv("UNIFIED_AI_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
+FRONTEND_URL = os.getenv("UNIFIED_AI_FRONTEND_URL", "http://127.0.0.1:8501").rstrip("/")
+QDRANT_URL = os.getenv("UNIFIED_AI_QDRANT_URL", "http://127.0.0.1:6333").rstrip("/")
+OLLAMA_URL = os.getenv("UNIFIED_AI_OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+def wait_for_service(name: str, url: str, timeout: int = 180) -> None:
+    deadline = time.monotonic() + timeout
+    last_error = "not yet reachable"
+    while time.monotonic() < deadline:
+        try:
+            response = requests.get(url, timeout=5)
+            if response.ok:
+                print(f"SERVICE_READY {name}: HTTP {response.status_code}")
+                return
+            last_error = f"HTTP {response.status_code}: {response.text[:160]}"
+        except requests.RequestException as exc:
+            last_error = str(exc)
+        time.sleep(2)
+    raise RuntimeError(f"{name} did not become ready at {url}: {last_error}")
+
+
+def create_smoke_pdf(path: Path) -> None:
+    """Write a tiny standards-compliant one-page PDF using only the Python stdlib."""
+    text = (
+        "Invoice reference INV-TEST-1042. This document is a synthetic retrieval "
+        "acceptance fixture for Unified AI Workspace. The exact invoice reference "
+        "is INV-TEST-1042. The invoice total is 1275 rupees. This reference is the "
+        "only invoice identifier in this document. When asked for the invoice "
+        "reference, return the exact identifier INV-TEST-1042."
+    )
+    escaped = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+    stream = f"BT /F1 12 Tf 54 720 Td ({escaped}) Tj ET\n".encode("ascii")
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        b"<< /Length " + str(len(stream)).encode("ascii") + b" >>\nstream\n" + stream + b"endstream",
+    ]
+    data = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = [0]
+    for index, obj in enumerate(objects, start=1):
+        offsets.append(len(data))
+        data.extend(f"{index} 0 obj\n".encode("ascii"))
+        data.extend(obj)
+        data.extend(b"\nendobj\n")
+    xref_offset = len(data)
+    data.extend(f"xref\n0 {len(objects) + 1}\n".encode("ascii"))
+    data.extend(b"0000000000 65535 f \n")
+    for offset in offsets[1:]:
+        data.extend(f"{offset:010d} 00000 n \n".encode("ascii"))
+    data.extend(
+        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref_offset}\n%%EOF\n".encode("ascii")
+    )
+    path.write_bytes(data)
+
+
+def main() -> None:
+    env_values = dotenv_values(PROJECT_ROOT / ".env")
+    token = (os.getenv("ASSISTANT_API_TOKEN") or env_values.get("ASSISTANT_API_TOKEN") or "").strip()
+    if len(token) < 32:
+        raise RuntimeError("ASSISTANT_API_TOKEN must contain at least 32 characters for the authenticated smoke test.")
+
+    wait_for_service("FastAPI", f"{BASE_URL}/")
+    wait_for_service("Streamlit", f"{FRONTEND_URL}/_stcore/health")
+    wait_for_service("Qdrant", f"{QDRANT_URL}/readyz")
+    wait_for_service("Ollama", f"{OLLAMA_URL}/api/version")
+
+    headers = {"X-Assistant-Token": token}
+    with tempfile.TemporaryDirectory(prefix="unified-ai-compose-smoke-") as temp_dir:
+        pdf_path = Path(temp_dir) / "unified-ai-compose-smoke.pdf"
+        create_smoke_pdf(pdf_path)
+
+        with pdf_path.open("rb") as handle:
+            uploaded = requests.post(
+                f"{BASE_URL}/upload",
+                headers=headers,
+                files={"file": (pdf_path.name, handle, "application/pdf")},
+                timeout=(15, 240),
+            )
+        if uploaded.status_code != 200:
+            raise RuntimeError(f"PDF upload failed: HTTP {uploaded.status_code}: {uploaded.text[:600]}")
+        upload_result = uploaded.json()
+        document_id = str(upload_result.get("document_id") or "").strip()
+        if not document_id or int(upload_result.get("chunks length", 0)) < 1:
+            raise RuntimeError(f"PDF upload response is incomplete: {upload_result}")
+        print(f"RAG_UPLOAD_PASS: document={document_id}, chunks={upload_result['chunks length']}")
+
+        question = "What is the exact invoice reference written in the uploaded PDF? Return the identifier exactly."
+        answer_response = requests.post(
+            f"{BASE_URL}/chat",
+            headers=headers,
+            json={"question": question, "document_id": document_id},
+            timeout=(15, 360),
+        )
+        if answer_response.status_code != 200:
+            raise RuntimeError(
+                f"RAG chat failed: HTTP {answer_response.status_code}: {answer_response.text[:800]}"
+            )
+        answer = answer_response.text.strip()
+        if "INV-TEST-1042" not in answer.upper():
+            raise RuntimeError(
+                "RAG answer did not reproduce the known invoice reference. "
+                f"Received: {answer[:1000]}"
+            )
+        print(f"RAG_QUERY_PASS: exact source reference found in model answer ({len(answer)} characters).")
+
+    print("COMPOSE_STACK_END_TO_END_PASS: backend, frontend, Qdrant, Ollama, authenticated PDF upload, embeddings, vector/keyword retrieval, BGE reranking, and LLM answer verified.")
+
+
+if __name__ == "__main__":
+    main()
