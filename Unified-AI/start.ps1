@@ -22,7 +22,7 @@ if (Test-Path $pidFile) {
 }
 function Save-StartedProcesses { ConvertTo-Json -InputObject @($started) -Depth 4 | Set-Content -Encoding UTF8 $pidFile }
 function Test-Port([int]$Port) { try { $c = [Net.Sockets.TcpClient]::new(); $a = $c.BeginConnect('127.0.0.1',$Port,$null,$null); $ok = $a.AsyncWaitHandle.WaitOne(400); if ($ok) { $c.EndConnect($a); $true } else { $false }; $c.Dispose() } catch { $false } }
-function Wait-Port([int]$Port,[string]$Name) { for ($i=0; $i -lt 60; $i++) { if (Test-Port $Port) { return }; Start-Sleep -Seconds 1 }; throw "$Name did not become ready on port $Port. Check logs in .run." }
+function Wait-Port([int]$Port,[string]$Name) { for ($i = 0; $i -lt 180; $i++) { if (Test-Port $Port) { return }; Start-Sleep -Seconds 1 }; $stdout = Join-Path $stateDir "$($Name).out.log"; $stderr = Join-Path $stateDir "$($Name).err.log"; if (Test-Path $stdout) { Write-Host "===== $Name stdout ====="; Get-Content $stdout -Tail 100 }; if (Test-Path $stderr) { Write-Host "===== $Name stderr ====="; Get-Content $stderr -Tail 100 }; throw "$Name did not become ready on port $Port within 180 seconds. Check logs in .run." }
 if (-not (Test-Path '.env')) { throw 'Missing .env. Run .\install.ps1 first.' }
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw 'Docker is required for the Qdrant service. Run .\install.ps1.' }
 & docker info *> $null; if ($LASTEXITCODE) { throw 'Docker Desktop is not running.' }
