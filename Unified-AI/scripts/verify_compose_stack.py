@@ -7,6 +7,7 @@ from pathlib import Path
 
 import requests
 from dotenv import dotenv_values
+from qdrant_client import QdrantClient, models
 
 BASE_URL = os.getenv("UNIFIED_AI_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
 FRONTEND_URL = os.getenv("UNIFIED_AI_FRONTEND_URL", "http://127.0.0.1:8501").rstrip("/")
@@ -116,6 +117,31 @@ def main() -> None:
                 f"Received: {answer[:1000]}"
             )
         print(f"RAG_QUERY_PASS: exact source reference found in model answer ({len(answer)} characters).")
+
+        owner_id = str(env_values.get("ASSISTANT_OWNER_ID") or os.getenv("ASSISTANT_OWNER_ID") or "local-user")
+        qdrant = QdrantClient(url=QDRANT_URL, timeout=30)
+        try:
+            qdrant.delete(
+                collection_name="documents",
+                points_selector=models.FilterSelector(
+                    filter=models.Filter(
+                        must=[
+                            models.FieldCondition(
+                                key="document_id",
+                                match=models.MatchValue(value=document_id),
+                            ),
+                            models.FieldCondition(
+                                key="owner_id",
+                                match=models.MatchValue(value=owner_id),
+                            ),
+                        ]
+                    )
+                ),
+                wait=True,
+            )
+            print("RAG_SMOKE_CLEANUP_PASS: only the temporary smoke-test PDF chunks were removed.")
+        finally:
+            qdrant.close()
 
     print("COMPOSE_STACK_END_TO_END_PASS: backend, frontend, Qdrant, Ollama, authenticated PDF upload, embeddings, vector/keyword retrieval, BGE reranking, and LLM answer verified.")
 
