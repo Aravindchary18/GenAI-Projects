@@ -36,7 +36,7 @@ Resume:
 
 Job:
 {job_description}
-"""
+\n/no_think\n"""
     
         
     response = llm.invoke(prompt)
