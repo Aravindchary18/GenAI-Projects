@@ -21,9 +21,14 @@ def web_search(request: WebSearchRequest):
             "result": answer
         }
     
-    except Exception as e:
+    except RuntimeError as exc:
         raise HTTPException(
-            status_code=500,
-            detail=f"Web search failed: {str(e)}"
-        )
+            status_code=503,
+            detail=str(exc),
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Web search failed: {str(exc)}",
+        ) from exc
 
