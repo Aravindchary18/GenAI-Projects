@@ -1,572 +1,427 @@
 # Unified AI Workspace
 
-**An LLM-driven personal AI assistant powered by LangGraph and MCP.**
+**An agentic AI workspace for document intelligence, research, and personal workflow automation.**
 
-Unified AI Workspace brings document intelligence, web research, persistent memory, browser automation, and Gmail operations into one assistant. Users interact through natural language, while the LLM determines which tools are needed and LangGraph manages their execution.
+Unified AI turns natural-language requests into multi-step workflows by combining **multi-document Retrieval-Augmented Generation (RAG)**, **hybrid retrieval and neural reranking**, and an **LLM agent orchestrated with LangGraph** that discovers and executes tools through the **Model Context Protocol (MCP)**.
 
-The project focuses on building an extensible agent architecture that separates reasoning, workflow orchestration, tool interoperability, and service execution.
+Built with Python, FastAPI, Streamlit, LangChain, LangGraph, MCP, Qdrant, and Ollama. The workspace brings private-document question answering, web research, persistent memory, browser automation, career assistance, and approval-gated Gmail actions into one extensible application.
+
+> **Engineering focus:** practical Applied AI / GenAI engineering—retrieval pipelines, agent state and routing, MCP client/server integration, tool execution, persistence, API design, containerization, and automated verification.
 
 ---
 
-## Overview
+## Recruiter snapshot
 
-For Windows users, follow [Windows installation and launch](#windows-installation-and-launch). The PowerShell scripts are the simplest local workflow. Docker Compose remains available for a fully containerized setup.
+| Area | Implemented capabilities |
+|---|---|
+| Applied AI / GenAI | LLM-powered assistant, natural-language task handling, local-model support |
+| Advanced RAG | Multi-PDF ingestion, embeddings, Qdrant vector search, BM25, hybrid retrieval, BGE reranking, source-grounded answers |
+| Agentic AI | LangGraph stateful workflows, LLM-driven tool selection, sequential tool execution, bounded agent loop |
+| MCP | MCP Python SDK v2, custom MCP server/client, tool discovery, schema-based calls, LLM-to-MCP adapter |
+| AI automation | Browser tools, optional web research, persistent memory, Gmail drafts and human approval |
+| Backend engineering | FastAPI, authenticated APIs, owner-scoped document access, SQLite persistence |
+| Testing | Backend tests, agent/MCP tests, retrieval tests, live local-model agent run, Docker Compose smoke test |
+| Deployment | Dockerfiles and Docker Compose for backend, frontend, Qdrant, and Ollama |
 
-Traditional AI applications often implement individual capabilities as separate workflows. Unified AI Workspace takes a different approach: a single assistant can understand a request, select the appropriate tools, execute multiple operations, inspect their results, and formulate a response.
+## Core capabilities
 
-For example, a user can ask the assistant to research a topic, inspect uploaded documents, remember information, open websites, or prepare an email without manually selecting individual tools.
+### 1. Multi-document RAG and document intelligence
+- Ingest and query PDF documents.
+- Generate semantic embeddings and store chunks in Qdrant.
+- Retrieve passages using dense vector search and BM25 keyword search.
+- Combine retrieval signals through hybrid retrieval and rerank candidates with `BAAI/bge-reranker-base`.
+- Generate answers grounded in retrieved document context.
+- Scope document listing and retrieval to the authenticated owner.
 
-The system uses:
+### 2. Stateful LLM agents and LangGraph
+- Interpret natural-language requests and select tools dynamically through LLM tool calling.
+- Orchestrate execution with graph state, nodes, conditional routing, and checkpointing.
+- Execute sequential tool calls, return results to the model, and synthesize a final response.
+- Apply bounded execution limits to prevent unbounded agent loops.
+- Persist graph state with the LangGraph SQLite checkpointer.
 
-- **LangGraph** for stateful agent orchestration.
-- **LLM tool calling** for dynamic tool selection and decision-making.
-- **MCP (Model Context Protocol)** for standardized tool integration.
-- **FastAPI** for backend APIs.
-- **SQLite** for persistent application data and graph checkpointing.
+### 3. Model Context Protocol (MCP)
+- Implement an MCP server that exposes application capabilities as tools.
+- Implement an MCP client for tool discovery, input schemas, and execution.
+- Connect LLM-facing tool calls to MCP through a dedicated adapter.
+- Separate reasoning, orchestration, tool interoperability, and service implementation.
 
-## Key Capabilities
+### 4. Personal AI automation
+- Save, search, update, and delete persistent user memories.
+- Open public websites, download public PDFs, and fill public form fields through browser automation.
+- Integrate optional fresh web research through Tavily.
+- Create Gmail drafts and route sending through a human approval gate.
+- Validate approval against the exact pending operation and draft before execution.
 
-### 1. Document Intelligence
-- PDF document processing and question answering.
-- Retrieval-Augmented Generation (RAG).
-- Multi-document retrieval capabilities.
-- Dense vector retrieval using Qdrant.
-- BM25 keyword retrieval.
-- Hybrid retrieval and reranking.
-
-### 2. Web Research
-- Fresh web research through Tavily.
-- Retrieval of external information.
-- Research results returned to the assistant for further reasoning.
-
-### 3. Persistent Personal Memory
-- Save user information.
-- Retrieve stored memories.
-- Update existing memories.
-- Delete memories.
-- SQLite-backed persistence.
-
-### 4. Browser Automation
-- Open public websites.
-- Play YouTube videos.
-- Download public PDF files.
-- Fill public form fields.
-
-Form submission is not performed automatically.
-
-### 5. Gmail Integration
-- Create Gmail drafts.
-- Send drafts through an approval-controlled workflow.
-- Validate approval against the exact pending tool call and draft.
-
-Email sending is not permitted without the required approval.
-
-### 6. Career Assistance
+### 5. Career intelligence
 - Resume analysis.
 - Skill-gap identification.
-- Career roadmap generation.
-
-These capabilities reuse the existing backend services.
+- Structured career roadmap generation.
 
 ---
 
-## Architecture
-
-The system follows an LLM-driven agent architecture.
+## System architecture
 
 ```text
-                   USER
-                     |
-                     v
-            Natural Language Request
-                     |
-                     v
-               ASSISTANT LLM
-                     |
-              Tool Selection
-                     |
-                     v
-              LANGGRAPH AGENT
-                     |
-              Workflow Routing
-                     |
-                     v
-              MCP TOOL ADAPTER
-                     |
-                     v
-                 MCP CLIENT
-                     |
-                     v
-                 MCP SERVER
-                     |
-          +----------+----------+
-          |          |          |
-          v          v          v
-       Document    Research   Memory
-       Services    Services   Services
-          |
-          +----------+----------+
-                     |
-          +----------+----------+
-          |                     |
-          v                     v
-     Browser Tools         Gmail Tools
-          |                     |
-          |               Approval Gate
-          |                     |
-          |                     v
-          |                 Gmail Send
+                         USER
+                           |
+                  Natural-language request
+                           |
+                           v
+                     ASSISTANT LLM
+                    (tool selection)
+                           |
+                           v
+                    LANGGRAPH AGENT
+                state • routing • checkpoints
+                           |
+                           v
+                    MCP TOOL ADAPTER
+                           |
+                           v
+                       MCP CLIENT
+                    discovery / calls
+                           |
+                           v
+                       MCP SERVER
+                           |
+          +----------------+----------------+
+          |                |                |
+          v                v                v
+     Document RAG      Memory tools     Automation tools
+          |                |             /          \
+          v                v            v            v
+   Qdrant + BM25        SQLite       Browser       Gmail
+          |                           tools      approval gate
+          v
+   Hybrid retrieval
           |
           v
-       Tool Results
+     BGE reranker
           |
           v
-       LANGGRAPH
+   Grounded context
           |
-          v
-       ASSISTANT LLM
-          |
-          v
-       FINAL RESPONSE
+          +---------------------> Assistant LLM
+                                      |
+                                      v
+                                Final response
 ```
 
-### How It Works
+### Request lifecycle
+1. The user submits a natural-language task.
+2. The assistant LLM interprets intent and selects an available tool when needed.
+3. LangGraph manages shared state, routing, execution limits, and tool-result handoff.
+4. The MCP adapter and client discover and invoke the selected tool.
+5. The MCP server delegates to the corresponding backend service.
+6. Results return to the graph; the model can request another tool call when appropriate.
+7. LangGraph persists checkpoint state and the assistant generates a final response.
 
-1. The user submits a natural-language request.
-2. The assistant LLM interprets the request and selects an appropriate tool.
-3. LangGraph manages the execution workflow and shared state.
-4. The MCP adapter exposes and validates tool calls.
-5. The MCP client communicates with the MCP server.
-6. The MCP server invokes the corresponding existing backend service.
-7. The tool result returns to the assistant.
-8. The LLM evaluates the result and decides whether another tool call is necessary.
-9. The assistant generates the final response.
+This supports sequential tool execution instead of relying on one hard-coded workflow for every request.
 
-This supports sequential tool execution rather than relying on a fixed, predefined workflow for every request.
+## Retrieval pipeline
 
----
+```text
+PDF files
+   |
+Text extraction and chunking
+   |
+   +--------------------------+
+   |                          |
+   v                          v
+Embedding generation      BM25 indexing
+   |                          |
+   v                          v
+Qdrant vector search      Keyword retrieval
+   |                          |
+   +------------+-------------+
+                |
+                v
+          Hybrid retrieval
+                |
+                v
+       BGE cross-encoder reranking
+                |
+                v
+       Top-ranked document context
+                |
+                v
+          LLM answer + sources
+```
 
-## LangGraph Orchestration
+**Retrieval components:** Qdrant, Sentence Transformers, BM25 (`rank_bm25`), hybrid retrieval, and `BAAI/bge-reranker-base`.
 
-LangGraph manages the assistant's execution lifecycle.
+## LangGraph and MCP implementation
 
-Its responsibilities include:
+### LangGraph responsibilities
+- Shared assistant state and graph construction.
+- LLM invocation and tool selection.
+- Conditional routing between model and tool nodes.
+- Sequential tool execution and result handoff.
+- Error handling and bounded execution.
+- Approval pause/resume flow.
+- SQLite-backed graph checkpoint persistence.
 
-- Maintaining shared assistant state.
-- Invoking the assistant LLM.
-- Routing between LLM and tool execution nodes.
-- Supporting sequential tool calls.
-- Returning tool results to the LLM.
-- Handling execution errors.
-- Managing Gmail approval workflows.
-- Persisting graph checkpoints.
+Current execution limits:
 
-The implementation supports a bounded execution loop:
-
-| Configuration | Limit |
+| Limit | Configuration |
 |---|---:|
 | Maximum LLM turns | 12 |
 | Maximum tool calls | 16 |
 | Tool calls per assistant turn | 1 |
 
-The graph also retains a legacy specialist workflow for structured automation requests.
+### MCP tool surface
 
-### Important Graph Files
-
-| File | Responsibility |
-|---|---|
-| `agents/graph.py` | Graph construction, routing, invocation, resumption, checkpointing |
-| `agents/llm_nodes.py` | LLM execution, tool selection, routing, tool execution |
-| `agents/state.py` | Shared assistant state |
-| `agents/nodes.py` | Workflow nodes |
-| `agents/specialists.py` | Specialist workflows |
-| `agents/tool_registry.py` | Tool registry |
-| `agents/mcp_tool_adapter.py` | LLM-facing MCP tool interface |
-| `agents/mcp_client.py` | MCP client implementation |
-
----
-
-## MCP Integration
-
-The project uses the official MCP Python SDK v2.
-
-MCP separates the assistant's tool-selection logic from the actual implementation of individual tools.
-
-### MCP Components
-
-**MCP Server — `backend/mcp_server.py`**
-
-Exposes the assistant's available tools and connects them to existing backend services.
-
-**MCP Client — `backend/agents/mcp_client.py`**
-
-Handles MCP communication, tool discovery, input schemas, and tool execution.
-
-**MCP Tool Adapter — `backend/agents/mcp_tool_adapter.py`**
-
-Connects the LLM-facing tool interface to MCP execution.
-
-### Exposed Tool Interfaces
-
-| Tool | Purpose |
+| Tool | Capability |
 |---|---|
 | `list_uploaded_documents` | List uploaded documents |
 | `search_uploaded_documents` | Search uploaded documents |
-| `research_web_fresh` | Perform fresh web research |
-| `remember_user_fact` | Store a user fact |
-| `search_user_memory` | Retrieve stored memories |
-| `update_user_memory` | Update a stored memory |
-| `forget_user_memory` | Delete a stored memory |
+| `research_web_fresh` | Run fresh web research |
+| `remember_user_fact` | Save a user fact |
+| `search_user_memory` | Retrieve saved memories |
+| `update_user_memory` | Update a saved memory |
+| `forget_user_memory` | Delete a saved memory |
 | `open_public_website` | Open a public website |
-| `play_youtube_video` | Play a YouTube video |
+| `play_youtube_video` | Open/play a YouTube video |
 | `download_public_pdf` | Download a public PDF |
 | `fill_public_form_fields` | Fill public form fields |
 | `create_gmail_draft` | Create a Gmail draft |
-| `send_gmail_draft_after_approval` | Send an approved Gmail draft |
+| `send_gmail_draft_after_approval` | Send a specifically approved draft |
 
-The MCP server is designed to reuse existing project services instead of duplicating their implementations.
+### Important implementation files
 
----
+| File | Responsibility |
+|---|---|
+| `backend/agents/graph.py` | Graph construction, routing, invocation, resumption, checkpointing |
+| `backend/agents/llm_nodes.py` | LLM execution, tool selection, routing, tool execution |
+| `backend/agents/state.py` | Shared agent state |
+| `backend/agents/mcp_client.py` | MCP communication and tool calls |
+| `backend/agents/mcp_tool_adapter.py` | LLM-facing MCP tool interface |
+| `backend/agents/tool_registry.py` | Tool registration |
+| `backend/mcp_server.py` | MCP server and tool definitions |
+| `backend/services/rag_service.py` | RAG workflow |
+| `backend/services/hybrid_retrieval_service.py` | Hybrid retrieval |
+| `backend/services/bm25_service.py` | BM25 retrieval |
+| `backend/services/reranker_service.py` | Neural reranking |
+| `backend/services/approval_service.py` | Approval validation |
+| `backend/tools/browser_tools.py` | Browser automation tools |
 
-## Human-in-the-Loop Gmail Approval
+## Human-in-the-loop safety
 
-Email sending is treated as a sensitive operation.
+Gmail sending is treated as a sensitive side effect. The agent cannot send a message merely because the model selected a send tool.
 
-The assistant cannot simply select the Gmail sending tool and execute it immediately.
+1. The model requests a send operation.
+2. The graph pauses for user approval.
+3. The user reviews and approves or rejects the pending operation.
+4. Resumed execution validates approval against the exact tool call and draft.
+5. Only a matching approved operation can proceed.
 
-The approval workflow is:
+The approval layer is designed to prevent unapproved sends, rejected-operation execution, approval reuse for another draft, and mismatched approval data.
 
-1. The LLM requests a Gmail send operation.
-2. LangGraph detects the sensitive tool call.
-3. The graph routes execution to the approval workflow.
-4. An approval record is prepared.
-5. The user reviews and approves or rejects the operation.
-6. The graph resumes after approval.
-7. The execution layer validates the approval against the exact tool call and draft.
-8. Only a matching approved operation can proceed.
+**Integration status:** approval and message-validation behaviour are covered by tests. Gmail OAuth was not configured in the verification environment, and no real email delivery is claimed.
 
-The system also prevents:
-- Sending without approval.
-- Executing rejected requests.
-- Reusing approval for a different draft.
-- Executing a tool call with mismatched approval information.
+## Technology stack
 
----
-
-## Persistence
-
-SQLite is used for application persistence.
-
-The project includes persistence for:
-
-- Assistant-related data.
-- Personal memory.
-- Approval records.
-- LangGraph execution checkpoints.
-
-The LangGraph SQLite checkpointer supports saving and restoring graph execution state.
-
----
-
-## Technology Stack
-
-| Category | Technologies |
+| Layer | Technologies |
 |---|---|
 | Language | Python |
-| Backend | FastAPI |
-| Frontend | Streamlit |
+| API/backend | FastAPI, Uvicorn |
+| UI | Streamlit |
+| LLM application framework | LangChain |
 | Agent orchestration | LangGraph |
-| LLM integration | LangChain |
-| Tool interoperability | MCP Python SDK v2 |
+| Tool interoperability | Model Context Protocol (MCP) Python SDK v2 |
 | Vector database | Qdrant |
-| Keyword retrieval | BM25 |
+| Retrieval | Dense vector search, BM25, hybrid retrieval |
 | Embeddings | Sentence Transformers |
 | Reranking | BAAI/bge-reranker-base |
-| Web research | Tavily |
+| Local inference | Ollama |
 | Browser automation | Playwright |
-| Persistence | SQLite |
-| Email integration | Gmail API |
-| Graph checkpointing | LangGraph SQLite Checkpointer |
-| Deployment | Docker / Docker Compose |
+| Web research | Tavily (optional integration) |
+| Persistence/cache | SQLite |
+| Email integration | Gmail API (OAuth configuration required) |
+| Containers | Docker, Docker Compose |
+| Testing | Python unittest, integration/smoke checks |
 
 ---
 
-## Project Structure
+## Run with Docker Compose
 
-```text
-Unified-AI/
-│
-├── backend/
-│   │
-│   ├── agents/
-│   │   ├── graph.py
-│   │   ├── llm_nodes.py
-│   │   ├── mcp_client.py
-│   │   ├── mcp_tool_adapter.py
-│   │   ├── nodes.py
-│   │   ├── specialists.py
-│   │   ├── state.py
-│   │   └── tool_registry.py
-│   │
-│   ├── services/
-│   │   ├── agent_service.py
-│   │   ├── approval_service.py
-│   │   ├── assistant_llm.py
-│   │   ├── assistant_store.py
-│   │   ├── bm25_service.py
-│   │   ├── cache_service.py
-│   │   ├── embedding_service.py
-│   │   ├── fresh_research_service.py
-│   │   ├── gmail_service.py
-│   │   ├── hybrid_retrieval_service.py
-│   │   ├── memory_service.py
-│   │   ├── rag_service.py
-│   │   ├── reranker_service.py
-│   │   ├── retrieval_service.py
-│   │   ├── roadmap_service.py
-│   │   ├── skill_gap_service.py
-│   │   └── streaming_service.py
-│   │
-│   ├── tools/
-│   │   └── browser_tools.py
-│   │
-│   ├── evals/
-│   │   ├── results/
-│   │   ├── tests/
-│   │   ├── agent_evaluator.py
-│   │   ├── agent_tasks.jsonl
-│   │   ├── rag_evaluation.py
-│   │   └── resume_evaluation.py
-│   │
-│   ├── mcp_server.py
-│   └── tests/
-│
-└── README.md
-```
-
----
-
-## Installation
-
-### Windows installation and launch
-
-Requirements: Windows 10/11, PowerShell 5.1 or PowerShell 7, Python 3.11+, Docker Desktop (used only to host the Qdrant database service), and Ollama. The installer installs Ollama with the official `Ollama.Ollama` winget package when it is missing. Keep at least 12 GB free for Python/PyTorch dependencies and the configured models. The configured models are `qwen2.5-coder:3b-instruct` (workspace chat and agent workflows), `qwen3:4b` (career mentor, skill-gap and roadmap), `sentence-transformers/all-MiniLM-L6-v2` (embeddings), and `BAAI/bge-reranker-base` (reranking). First installation downloads these models; later runs reuse them.
-
-From the repository root:
-
-```powershell
-cd Unified-AI
-Set-ExecutionPolicy -Scope Process Bypass
-.\install.ps1
-.\start.ps1
-```
-
-Open `http://127.0.0.1:8501`. The backend is at `http://127.0.0.1:8000`. The launcher starts Qdrant in a named Docker volume so documents survive restarts, starts Ollama if needed, then launches FastAPI and Streamlit. `.\stop.ps1` stops only processes recorded as started by this project; it leaves Qdrant's named data volume intact. `.env` is created from the example only if missing; existing settings are preserved, and a blank API token is filled with a generated local secret. To prepare dependencies and local services without downloading model weights, use `.\install.ps1 -SkipModelDownloads`.
-
-Set `TAVILY_AKEY` only for fresh web research. Gmail OAuth needs a configured OAuth client and a user authorization flow; sending remains gated by approval. The installer generates a random local `ASSISTANT_API_TOKEN` if it is blank; `ASSISTANT_OWNER_ID` selects the local data owner. Hosted BharatCode credentials are optional; local Ollama is selected when no hosted key is configured. Missing credentials affect only the dependent feature.
-
-Troubleshooting:
-
-- **Python not found:** install Python 3.11+ from python.org and ensure the Python launcher or `python` is on `PATH`.
-- **Docker unavailable / Qdrant timeout:** start Docker Desktop with Linux containers enabled, then rerun `.\start.ps1`; inspect `docker logs unified-ai-qdrant`.
-- **Ollama timeout:** open Ollama or run `ollama serve`, then check `ollama list` and the `.run\ollama.err.log` file.
-- **Backend/frontend port in use:** close the process already listening on 8000/8501 and rerun the launcher. Existing unrelated processes are not terminated.
-- **Model download failure:** confirm internet access and free disk space, then rerun `.\install.ps1`; cached model downloads are reused.
-- **Python install failure:** inspect the first pip error, rerun `.\install.ps1`, and run `.\.venv\Scripts\python.exe -m pip check`.
-- **Browser install failure:** run `.\.venv\Scripts\python.exe -m playwright install chromium` and inspect the reported missing Windows runtime dependencies.
+**Docker Compose is the primary setup and recommended way to run the complete application.** It starts the FastAPI backend, Streamlit frontend, Qdrant, and Ollama, with named volumes for application data, vector data, and model data.
 
 ### Prerequisites
+- Docker Desktop or Docker Engine with the Docker Compose plugin.
+- Git.
+- Internet access for initial image and model downloads.
+- Sufficient disk space for dependencies, embedding/reranker models, and local LLM weights.
 
-- Python 3.11
-- Docker Desktop or Docker Engine with the Compose plugin
-- API credentials for any hosted services you intend to use
-
-From the repository root:
+### 1. Clone the repository
 
 ```bash
-cd Unified-AI
+git clone https://github.com/Aravindchary18/GenAI-Projects.git
+cd GenAI-Projects/Unified-AI
 ```
 
-Create the local environment file:
+### 2. Configure environment
 
-**Windows PowerShell**
-```powershell
-Copy-Item .env.example .env
-```
-
-**macOS/Linux**
 ```bash
 cp .env.example .env
 ```
 
-Edit `.env`. Set a random `ASSISTANT_API_TOKEN` of at least 32 characters. Add the BharatCode and Tavily keys for their respective features. Never commit the real `.env` file.
+Set `ASSISTANT_API_TOKEN` in `.env` to a random secret of at least 32 characters. Keep real credentials in `.env`; never commit that file.
 
-### Option A — Run the complete application with Docker Compose
+Optional integrations:
+- `bharat_akey`: hosted LLM provider.
+- `TAVILY_AKEY`: fresh web research.
+- Gmail OAuth credentials: Gmail draft/send integration.
+- `Gnani_apkey`: optional speech features.
 
-From `Unified-AI/`:
+The local Ollama path can run without hosted LLM credentials. Features requiring optional credentials remain unavailable until configured.
+
+### 3. Build and start services
 
 ```bash
 docker compose up --build -d
 ```
 
-Compose starts FastAPI, Streamlit, Qdrant, and Ollama. It configures the backend to use the Docker service addresses `http://qdrant:6333` and `http://ollama:11434`, plus a persistent named volume for SQLite databases.
+### 4. Download local models
 
-Pull both local models after Ollama starts. Qwen 2.5 powers workspace chat and the LangGraph agent; Qwen3 powers the career mentor, skill-gap and roadmap endpoints:
+Wait for Ollama to start, then run:
 
 ```bash
 docker compose exec ollama ollama pull qwen2.5-coder:3b-instruct
 docker compose exec ollama ollama pull qwen3:4b
 ```
 
-Open [http://localhost:8501](http://localhost:8501). The API health endpoint is [http://localhost:8000/](http://localhost:8000/).
+### 5. Open the application
 
-After the model download completes, run the end-to-end stack check from `Unified-AI/`:
+- **Streamlit workspace:** http://localhost:8501
+- **FastAPI backend:** http://localhost:8000
+- **Qdrant API:** http://localhost:6333
 
-```powershell
+### 6. Verify the running stack
+
+After model downloads complete, run from `Unified-AI/`:
+
+```bash
 python scripts/verify_compose_stack.py
 ```
 
-The check verifies FastAPI, Streamlit, Qdrant and Ollama; uploads a temporary synthetic PDF through the authenticated API; exercises embeddings, hybrid vector/BM25 retrieval, BGE reranking and a real local-model answer; then removes only that temporary PDF's Qdrant chunks. It does not send email or alter user documents.
+This check exercises the running services, uploads a temporary synthetic PDF through the authenticated API, and verifies embeddings, vector/BM25 hybrid retrieval, BGE reranking, and a local-model answer. It removes only the temporary smoke-test chunks.
 
-View backend logs:
+### Useful Docker commands
 
 ```bash
+# Follow backend logs
 docker compose logs -f backend
+
+# Inspect service status
+docker compose ps
+
+# Stop services; named volumes are retained
+docker compose down
+
+# Destructive: stop services and remove persisted data/model volumes
+docker compose down -v
 ```
 
-### Option B — Run FastAPI and Streamlit with local Python
+## Testing and evaluation
 
-Create and activate an environment from `Unified-AI/`:
+### Automated tests
+
+From `Unified-AI/`:
 
 ```bash
-python -m venv .venv
+docker compose exec backend python -m compileall -q .
+docker compose exec backend python -m unittest discover -s evals/tests -v
 ```
 
-Windows PowerShell:
-```powershell
-.\.venv\Scripts\Activate.ps1
+The backend test suite covers agent orchestration, MCP discovery and tool calls, memory and approval workflows, authenticated document ownership, multi-document retrieval, and upload failure/cleanup handling.
+
+Tests use mocks or in-memory Qdrant fixtures where appropriate. They do not send real Gmail messages or require a live external LLM provider.
+
+### Evaluation assets
+
+Evaluation datasets and runners are maintained in `backend/evals/`, including agent task definitions and RAG/resume evaluation scripts. The agent evaluator checks expected tool selection, routing, completion, and approval requirements.
+
+Evaluation scores should be interpreted with their dataset, model/provider, run date, and method. Lightweight keyword-based checks are not comprehensive factual-accuracy benchmarks.
+
+## Verified engineering results
+
+**Verification snapshot: 9 December 2026**
+
+The following GitHub Actions runs passed on the repository's merged `main` revision:
+
+- [Unified AI verification run #78](https://github.com/Aravindchary18/GenAI-Projects/actions/runs/48306236931) — 72 backend tests, Python compilation, dependency consistency, Docker image builds, Compose configuration, and a complete Compose smoke test.
+- [Live LangGraph/MCP agent run #4](https://github.com/Aravindchary18/GenAI-Projects/actions/runs/48295248919) — a real local `qwen2.5-coder:3b-instruct` model selected tools, executed two sequential MCP calls, generated a final synthesis, and persisted execution state in SQLite.
+
+### End-to-end Compose smoke test
+
+The Compose smoke test used real Qdrant and Ollama services and verified:
+- FastAPI and Streamlit service availability.
+- Authenticated upload of a synthetic PDF.
+- Embedding generation and Qdrant storage.
+- Dense/vector and BM25 hybrid retrieval.
+- BGE reranking.
+- A local-model answer reproducing the expected source reference `INV-TEST-1042`.
+- Local Qwen3 resume analysis, skill-gap analysis, and roadmap generation against a synthetic resume.
+
+### Verification boundaries
+
+| Component | Status |
+|---|---|
+| Backend automated tests | 72 passed in the recorded CI run |
+| Docker images and Compose configuration | Passed |
+| Full Compose smoke test with real Qdrant and Ollama | Passed |
+| Hybrid RAG and BGE reranking | Passed controlled end-to-end smoke test |
+| Live local-model LangGraph/MCP execution | Passed; two sequential MCP calls and SQLite persistence |
+| Resume analysis, skill-gap, roadmap | Passed local-model smoke test with synthetic resume |
+| Gmail delivery | Not live-tested; OAuth not configured and no real email sent |
+| Tavily live search | Not live-tested; API key not configured |
+| Browser workflows | Limited public-page/PDF checks; YouTube playback not verified |
+| Production-scale multi-user deployment | Not claimed; owner-scoped access and cross-owner rejection have automated coverage |
+
+These are concrete CI checks, not claims of production deployment or broad model-accuracy performance.
+
+## Repository layout
+
+```text
+Unified-AI/
+├── backend/
+│   ├── agents/          # LangGraph, agent state, MCP client and adapters
+│   ├── services/        # RAG, retrieval, reranking, memory, approvals, APIs
+│   ├── tools/           # Browser automation
+│   ├── evals/           # Agent and RAG evaluation assets
+│   ├── tests/           # Backend tests
+│   └── mcp_server.py    # MCP server
+├── frontend/            # Streamlit application
+├── scripts/             # Compose verification utilities
+├── docker-compose.yml
+├── .env.example
+└── README.md
 ```
 
-macOS/Linux:
-```bash
-source .venv/bin/activate
-```
+## Engineering principles
 
-Install the backend and frontend dependencies:
+- **Modular architecture:** separate LLM reasoning, graph orchestration, MCP communication, and service execution.
+- **Reusable tools:** MCP tools call existing backend services rather than duplicating business logic.
+- **Grounded generation:** retrieve and rerank document context before answering document questions.
+- **Stateful workflows:** preserve graph state and checkpoints across execution.
+- **Controlled side effects:** require explicit approval for sensitive Gmail operations.
+- **Data isolation:** scope document operations to the authenticated owner.
+- **Verifiability:** test core paths and distinguish automated coverage from live external integrations.
 
-```bash
-python -m pip install --upgrade pip
-python -m pip install -r backend/requirements.txt -r frontend/requirements.txt
-python -m playwright install chromium
-```
+## Roadmap
 
-Start Qdrant and Ollama (for example, using the Compose services only):
+- Expand retrieval evaluation with larger labelled datasets and ranking metrics.
+- Improve agent observability, tracing, and failure recovery.
+- Expand end-to-end testing for configured external integrations.
+- Validate long-running graph resumption and multi-user deployment under realistic workloads.
 
-```bash
-docker compose up -d qdrant ollama
-```
+## About this project
 
-For native Python runs, `QDRANT_URL` and `OLLAMA_BASE_URL` must point to `http://localhost` endpoints. The supplied `.env.example` already sets these values. The backend loads `Unified-AI/.env` before importing client modules.
+Unified AI Workspace is a hands-on exploration of **Applied AI Engineering, Generative AI, Retrieval-Augmented Generation, hybrid information retrieval, LLM agents, LangGraph orchestration, MCP tool integration, and AI workflow automation**.
 
-In terminal 1:
+It demonstrates the engineering behind a practical AI assistant: connecting models to retrieval, tools, APIs, persistence, and user-controlled actions—not simply prompting an LLM and displaying its response.
 
-```bash
-cd backend
-uvicorn main:app --host 127.0.0.1 --port 8000
-```
-
-In terminal 2, activate the same environment and run:
-
-```bash
-cd frontend
-streamlit run streamlit_app.py
-```
-
-Open the local URL printed by Streamlit.
-
-### External integrations
-
-Qdrant is required for document upload and retrieval. Ollama is used as the local LLM fallback. Hosted LLM, Tavily, and Gmail workflows require their respective credentials and configuration. Browser automation additionally requires the Playwright browser binary. Application startup and offline tests do not prove that these external integrations are connected.
-
----
-
-## Testing
-
-Run from `Unified-AI/backend/` after installing the backend requirements:
-
-```bash
-python -m compileall -q .
-python -m unittest discover -s evals/tests -v
-python -m pip check
-```
-
-The tests cover agent orchestration, MCP tool discovery and calls, memory and approval workflows, authenticated document ownership, multi-document retrieval, and upload failure/cleanup handling.
-
-Tests use mocks or in-memory Qdrant fixtures where appropriate. They do not send real Gmail messages or require a live LLM provider. Validate full integration behaviour separately with the required services and credentials.
-
----
-
-## Evaluation
-
-Repeatable evaluation datasets and runners are stored under `backend/evals/`. The agent evaluator checks recorded workflow results against expected tool selection, routing, completion, approval requirements, and configured criteria. Retrieval tests cover dense and BM25 retrieval with owner-scoped filtering.
-
-Do not interpret lightweight expected-keyword evaluation scores as comprehensive factual-accuracy benchmarks. Report model/provider, dataset size, run date, and evaluation method with any results.
-
----
-
-## Design Principles
-
-1. **Separation of concerns:** LLM reasoning, graph orchestration, MCP communication, and service execution remain separate.
-2. **Reusable services:** Agent tools reuse existing backend capabilities rather than duplicating them.
-3. **Dynamic tool selection:** The LLM selects tools based on the current request.
-4. **Stateful execution:** LangGraph maintains execution state and SQLite checkpoints.
-5. **Controlled side effects:** Sensitive Gmail actions require explicit approval.
-6. **Tenant isolation:** Document listing and retrieval are scoped to authenticated ownership.
-7. **Testability:** Agent routing, error handling, isolation, and approval behaviour have dedicated tests.
-
----
-
-## Current Development Status
-
-Implemented components include LangGraph orchestration, the MCP client/server and adapter, sequential tool execution, approval-controlled Gmail operations, SQLite persistence/checkpointing, hybrid multi-document retrieval, authenticated document ownership, and FastAPI/Streamlit interfaces.
-
-### CI verification snapshot — 9 December 2026
-
-The following checks passed on the merged `main` revision:
-
-- [Unified AI verification run #78](https://github.com/Aravindchary18/GenAI-Projects/actions/runs/48306236931): 72 backend tests, Python compilation, dependency consistency, Docker image builds, Compose configuration, and a complete Compose smoke test.
-- [Windows installer run #14](https://github.com/Aravindchary18/GenAI-Projects/actions/runs/48306236938): the README PowerShell installer completed; the launcher started FastAPI and Streamlit headlessly; API routes and optional-integration behaviour passed against disposable Qdrant/Ollama health stubs.
-- [Live LangGraph/MCP agent run #4](https://github.com/Aravindchary18/GenAI-Projects/actions/runs/48295248919): the real local `qwen2.5-coder:3b-instruct` model selected tools, executed two sequential MCP calls, produced a final synthesis, and persisted state in SQLite with no reported errors.
-
-The Compose smoke test used real Qdrant and Ollama services. It verified FastAPI, Streamlit, Qdrant and Ollama health; authenticated upload of a synthetic PDF; embeddings; dense/vector and BM25 hybrid retrieval; BGE reranking; and a local-model answer containing the exact source reference `INV-TEST-1042`. It removed only the temporary smoke-test chunks afterwards. The same run exercised local Qwen3 resume analysis, skill-gap analysis and roadmap generation against a synthetic resume.
-
-| Area | Verification state | Evidence / limitation |
-|---|---|---|
-| Windows installation and launch | CI passed | The actual PowerShell installer and start scripts ran on a clean Windows runner. Docker/Ollama were disposable service stubs for this test; it is not a claim that every Windows machine has compatible drivers or local model weights. |
-| Docker / Compose | CI passed | Backend and frontend images built; Compose configuration validated; the full application stack started with real Qdrant and Ollama services. |
-| RAG / hybrid retrieval / reranking | End-to-end smoke test passed | A synthetic one-page PDF was uploaded and queried through the running app. Dense/vector retrieval, BM25 hybrid retrieval, BGE reranking and exact source-reference reproduction passed. This is a controlled smoke test, not a broad retrieval-accuracy benchmark. |
-| Career workflows | Live local-model smoke test passed | Qwen3 resume analysis, skill-gap analysis and roadmap generation returned non-empty results for a synthetic resume. |
-| Backend / agent / MCP / persistence | Automated and live-agent checks passed | 72 backend tests passed. Separate live CI used the real local Qwen2.5-Coder model for LangGraph tool selection, two sequential MCP calls, final synthesis and SQLite persistence. Tests also cover memory CRUD, approval pause/resume, checkpoint persistence, upload cleanup and owner filtering. |
-| Streamed tenant identity | Regression test passed | RAG streaming is exercised across separate execution contexts; each iteration and eager retrieval receive the authenticated owner identity. |
-| Gmail | Not live connected | Approval-gate and message-validation tests passed, but OAuth credentials were not provided and no real email was sent. |
-| Tavily web research | Not live connected | The optional route loads without a key and returns an actionable configuration error when invoked. A live search was not claimed. |
-| Browser / Playwright | Limited public-workflow checks | Public-page interactions and a PDF download were exercised in the documented test environment. YouTube playback was not verified; private URL rejection has automated coverage. |
-| Multi-user deployment | Partially verified | Owner-scoped retrieval and cross-owner rejection have automated coverage. The Compose smoke test verifies an authenticated single-owner request, not a multi-user production deployment. |
-
-These checks demonstrate the specific paths exercised by CI. They do not prove live Gmail delivery, live Tavily search, YouTube playback, broad model accuracy, or production deployment readiness.
-
----
-
-## Future Improvements
-
-- Expand end-to-end tests against configured external services.
-- Improve retrieval evaluation datasets and reporting.
-- Strengthen tool execution observability and recovery.
-- Validate persistent graph resumption across real sessions.
-- Continue deployment and production-readiness checks.
-
----
-
-## Project Goal
-
-Unified AI Workspace aims to provide a unified personal AI assistant that understands user intent, coordinates tools through LangGraph and MCP, retrieves information from private documents, and executes useful workflows while keeping sensitive actions under user control.
+**Repository:** [Aravindchary18/GenAI-Projects](https://github.com/Aravindchary18/GenAI-Projects)  
+**Project directory:** `Unified-AI/`
