@@ -99,49 +99,52 @@ def main() -> None:
             raise RuntimeError(f"PDF upload response is incomplete: {upload_result}")
         print(f"RAG_UPLOAD_PASS: document={document_id}, chunks={upload_result['chunks length']}")
 
-        question = "What is the exact invoice reference written in the uploaded PDF? Return the identifier exactly."
-        answer_response = requests.post(
-            f"{BASE_URL}/chat",
-            headers=headers,
-            json={"question": question, "document_id": document_id},
-            timeout=(15, 360),
-        )
-        if answer_response.status_code != 200:
-            raise RuntimeError(
-                f"RAG chat failed: HTTP {answer_response.status_code}: {answer_response.text[:800]}"
-            )
-        answer = answer_response.text.strip()
-        if "INV-TEST-1042" not in answer.upper():
-            raise RuntimeError(
-                "RAG answer did not reproduce the known invoice reference. "
-                f"Received: {answer[:1000]}"
-            )
-        print(f"RAG_QUERY_PASS: exact source reference found in model answer ({len(answer)} characters).")
-
         owner_id = str(env_values.get("ASSISTANT_OWNER_ID") or os.getenv("ASSISTANT_OWNER_ID") or "local-user")
         qdrant = QdrantClient(url=QDRANT_URL, timeout=30)
-        try:
-            qdrant.delete(
-                collection_name="documents",
-                points_selector=models.FilterSelector(
-                    filter=models.Filter(
-                        must=[
-                            models.FieldCondition(
-                                key="document_id",
-                                match=models.MatchValue(value=document_id),
-                            ),
-                            models.FieldCondition(
-                                key="owner_id",
-                                match=models.MatchValue(value=owner_id),
-                            ),
-                        ]
-                    )
+        smoke_filter = models.Filter(
+            must=[
+                models.FieldCondition(
+                    key="document_id",
+                    match=models.MatchValue(value=document_id),
                 ),
-                wait=True,
+                models.FieldCondition(
+                    key="owner_id",
+                    match=models.MatchValue(value=owner_id),
+                ),
+            ]
+        )
+        try:
+            question = "What is the exact invoice reference written in the uploaded PDF? Return the identifier exactly."
+            answer_response = requests.post(
+                f"{BASE_URL}/chat",
+                headers=headers,
+                json={"question": question, "document_id": document_id},
+                timeout=(15, 360),
             )
-            print("RAG_SMOKE_CLEANUP_PASS: only the temporary smoke-test PDF chunks were removed.")
+            if answer_response.status_code != 200:
+                raise RuntimeError(
+                    f"RAG chat failed: HTTP {answer_response.status_code}: {answer_response.text[:800]}"
+                )
+            answer = answer_response.text.strip()
+            if "INV-TEST-1042" not in answer.upper():
+                raise RuntimeError(
+                    "RAG answer did not reproduce the known invoice reference. "
+                    f"Received: {answer[:1000]}"
+                )
+            print(f"RAG_QUERY_PASS: exact source reference found in model answer ({len(answer)} characters).")
         finally:
-            qdrant.close()
+            try:
+                qdrant.delete(
+                    collection_name="documents",
+                    points_selector=models.FilterSelector(filter=smoke_filter),
+                    wait=True,
+                )
+                remaining = qdrant.count(collection_name="documents", count_filter=smoke_filter).count
+                if remaining != 0:
+                    raise RuntimeError("Temporary smoke-test PDF chunks remain in Qdrant after cleanup.")
+                print("RAG_SMOKE_CLEANUP_PASS: only the temporary smoke-test PDF chunks were removed.")
+            finally:
+                qdrant.close()
 
     print("COMPOSE_STACK_END_TO_END_PASS: backend, frontend, Qdrant, Ollama, authenticated PDF upload, embeddings, vector/keyword retrieval, BGE reranking, and LLM answer verified.")
 
