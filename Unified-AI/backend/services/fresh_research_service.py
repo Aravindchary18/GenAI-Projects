@@ -31,6 +31,10 @@ def fresh_web_research(question: str) -> str:
 
     # Lazy import keeps module import independent of Tavily and LLM credentials.
     from services.agent_service import agent
+    if agent is None:
+        raise RuntimeError(
+            "Web research is not configured. Add TAVILY_AKEY to Unified-AI/.env and restart the backend."
+        )
 
     response = agent.invoke(
         {"messages": [{"role": "user", "content": question.strip()}]},
