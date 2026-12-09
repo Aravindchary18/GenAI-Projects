@@ -39,12 +39,33 @@ if (-not (Test-Port 11434)) {
 Wait-Port 11434 'Ollama'
 if (-not $ServicesOnly) {
     if (-not (Test-Path '.venv\Scripts\python.exe')) { throw 'Missing .venv. Run .\install.ps1.' }
-    foreach ($spec in @(@{name='backend';port=8000;cmd='.venv\Scripts\python.exe';args='-m uvicorn main:app --host 127.0.0.1 --port 8000'},@{name='frontend';port=8501;cmd='.venv\Scripts\python.exe';args='-m streamlit run frontend/streamlit_app.py --server.address 127.0.0.1 --server.port 8501'})) {
+    $pythonExe = Join-Path $root '.venv\Scripts\python.exe'
+    $specs = @(
+        @{
+            name = 'backend'
+            port = 8000
+            cwd = Join-Path $root 'backend'
+            arguments = @('-m', 'uvicorn', 'main:app', '--host', '127.0.0.1', '--port', '8000')
+        },
+        @{
+            name = 'frontend'
+            port = 8501
+            cwd = Join-Path $root 'frontend'
+            arguments = @('-m', 'streamlit', 'run', 'streamlit_app.py', '--server.address', '127.0.0.1', '--server.port', '8501')
+        }
+    )
+    foreach ($spec in $specs) {
         if (-not (Test-Port $spec.port)) {
-            $cwd = if ($spec.name -eq 'backend') { Join-Path $root 'backend' } else { $root }
-            $p = Start-Process -FilePath (Join-Path $root $spec.cmd) -ArgumentList ($spec.args -split ' ') -WorkingDirectory $cwd -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $stateDir "$($spec.name).out.log") -RedirectStandardError (Join-Path $stateDir "$($spec.name).err.log")
-            $started += @{ kind='process'; pid=$p.Id; name=$spec.name; command=$spec.args }; Save-StartedProcesses
+            $commandLine = ($spec.arguments -join ' ')
+            $stdout = Join-Path $stateDir "$($spec.name).out.log"
+            $stderr = Join-Path $stateDir "$($spec.name).err.log"
+            $p = Start-Process -FilePath $pythonExe -ArgumentList $spec.arguments -WorkingDirectory $spec.cwd -WindowStyle Hidden -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+            if (-not $p -or $p.Id -le 0) { throw "Could not create the $($spec.name) process." }
+            $started += @{ kind='process'; pid=$p.Id; name=$spec.name; command=$commandLine }
+            Save-StartedProcesses
             Wait-Port $spec.port $spec.name
+            $child = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+            if (-not $child) { throw "$($spec.name) exited immediately after its port became ready." }
         }
     }
 }
