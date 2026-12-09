@@ -530,24 +530,29 @@ Do not interpret lightweight expected-keyword evaluation scores as comprehensive
 
 Implemented components include LangGraph orchestration, the MCP client/server and adapter, sequential tool execution, approval-controlled Gmail operations, SQLite persistence/checkpointing, hybrid multi-document retrieval, authenticated document ownership, and FastAPI/Streamlit interfaces.
 
-Live provider calls, live browser automation, and Docker image builds must be validated in an environment with the corresponding services, credentials, browser runtime, and Docker engine available.
+### CI verification snapshot — 9 December 2026
 
-### Verification matrix
+The following checks passed on the merged `main` revision:
+
+- [Unified AI verification run #75](https://github.com/Aravindchary18/GenAI-Projects/actions/runs/48291909724): 72 backend tests, Python compilation, dependency consistency, Docker image builds, Compose configuration, and a complete Compose smoke test.
+- [Windows installer run #11](https://github.com/Aravindchary18/GenAI-Projects/actions/runs/48291910362): the README PowerShell installer completed; the launcher started FastAPI and Streamlit headlessly; API routes and optional-integration behaviour passed against disposable Qdrant/Ollama health stubs.
+
+The Compose smoke test used real Qdrant and Ollama services. It verified FastAPI, Streamlit, Qdrant and Ollama health; authenticated upload of a synthetic PDF; embeddings; dense/vector and BM25 hybrid retrieval; BGE reranking; and a local-model answer containing the exact source reference `INV-TEST-1042`. It removed only the temporary smoke-test chunks afterwards. The same run exercised local Qwen3 resume analysis, skill-gap analysis and roadmap generation against a synthetic resume.
 
 | Area | Verification state | Evidence / limitation |
 |---|---|---|
-| Installation | Not verified on a clean Windows host | `install.ps1` is available; this checkout environment cannot resolve package indexes consistently. |
-| Startup | Not verified | Requires working Docker Desktop and Ollama service. |
-| RAG / multi-document / retrieval / citations | Automated tests only | Real PDFs, Qdrant and live model answers not yet exercised here. |
-| Ownership isolation | Automated tests only | Live multi-user service check not yet run. |
-| LangGraph / MCP | Unit and local-process checks | 62 automated backend tests; SDK v2 stdio subprocess discovered all 13 tools and exercised memory calls. LLM decisions in the suite use a fake model. |
-| Memory / checkpoint | Local persistent SQLite checks | MCP subprocess performed create/search/update/delete; LangGraph pause/approval/resume and checkpoint reload use an isolated SQLite file. |
-| Gmail | Not live verified | OAuth credentials unavailable; no real email sent. |
-| Browser security / Playwright | Public workflows exercised, YouTube blocked | Chromium installed; project tools opened example.com, filled two public form fields without submission, and downloaded a real 13,264-byte PDF. YouTube returned a blank page without a video player; the tool reports no playback instead of claiming success. Private URL rejection has automated coverage. |
-| Career workflows / web research | Not live verified | Live model calls and Tavily credentials are environment-dependent. |
-| Frontend/API / persistence / security | Partial automated coverage | Full running application checks remain outstanding. |
+| Windows installation and launch | CI passed | The actual PowerShell installer and start scripts ran on a clean Windows runner. Docker/Ollama were disposable service stubs for this test; it is not a claim that every Windows machine has compatible drivers or local model weights. |
+| Docker / Compose | CI passed | Backend and frontend images built; Compose configuration validated; the full application stack started with real Qdrant and Ollama services. |
+| RAG / hybrid retrieval / reranking | End-to-end smoke test passed | A synthetic one-page PDF was uploaded and queried through the running app. Dense/vector retrieval, BM25 hybrid retrieval, BGE reranking and exact source-reference reproduction passed. This is a controlled smoke test, not a broad retrieval-accuracy benchmark. |
+| Career workflows | Live local-model smoke test passed | Qwen3 resume analysis, skill-gap analysis and roadmap generation returned non-empty results for a synthetic resume. |
+| Backend / agent / MCP / persistence | 72 automated tests passed | Tests cover LangGraph routing, sequential tool calls, MCP discovery and execution, memory CRUD, approval pause/resume, checkpoint persistence, upload cleanup and document-owner filtering. The unit-test LLM decisions use a fake model. |
+| Streamed tenant identity | Regression test passed | RAG streaming is exercised across separate execution contexts; each iteration and eager retrieval receive the authenticated owner identity. |
+| Gmail | Not live connected | Approval-gate and message-validation tests passed, but OAuth credentials were not provided and no real email was sent. |
+| Tavily web research | Not live connected | The optional route loads without a key and returns an actionable configuration error when invoked. A live search was not claimed. |
+| Browser / Playwright | Limited public-workflow checks | Public-page interactions and a PDF download were exercised in the documented test environment. YouTube playback was not verified; private URL rejection has automated coverage. |
+| Multi-user deployment | Partially verified | Owner-scoped retrieval and cross-owner rejection have automated coverage. The Compose smoke test verifies an authenticated single-owner request, not a multi-user production deployment. |
 
-These states describe this checkout's verified evidence; passing unit tests alone is not a claim that live integrations work.
+These checks demonstrate the specific paths exercised by CI. They do not prove live Gmail delivery, live Tavily search, YouTube playback, broad model accuracy, or production deployment readiness.
 
 ---
 
