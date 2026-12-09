@@ -41,6 +41,8 @@ class TestOptionalHostedCareerProvider(unittest.TestCase):
             temperature=0,
             validate_model_on_init=False,
             reasoning=False,
+            num_predict=768,
+            num_ctx=8192,
             timeout=180,
         )
 
