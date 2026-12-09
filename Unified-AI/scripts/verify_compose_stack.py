@@ -32,9 +32,9 @@ def wait_for_service(name: str, url: str, timeout: int = 180) -> None:
     raise RuntimeError(f"{name} did not become ready at {url}: {last_error}")
 
 
-def create_smoke_pdf(path: Path) -> None:
+def create_smoke_pdf(path: Path, text_override: str | None = None) -> None:
     """Write a tiny standards-compliant one-page PDF using only the Python stdlib."""
-    text = (
+    text = text_override or (
         "Invoice reference INV-TEST-1042. This document is a synthetic retrieval "
         "acceptance fixture for Unified AI Workspace. The exact invoice reference "
         "is INV-TEST-1042. The invoice total is 1275 rupees. This reference is the "
@@ -100,6 +100,66 @@ def main() -> None:
             + ", ".join(missing_routes)
         )
     print("OPTIONAL_ROUTE_IMPORT_PASS: career and web-research routes load without hosted API credentials.")
+
+    with tempfile.TemporaryDirectory(prefix="unified-ai-career-smoke-") as temp_dir:
+        resume_path = Path(temp_dir) / "unified-ai-career-smoke.pdf"
+        create_smoke_pdf(
+            resume_path,
+            "Aravind Example Resume. Education: Bachelor of Technology in Artificial Intelligence and Machine Learning. "
+            "Skills: Python, SQL, machine learning, FastAPI, retrieval augmented generation, embeddings, vector search, "
+            "LangGraph and Docker. Project: built a multi-document RAG assistant with Qdrant, BM25 hybrid retrieval, "
+            "BGE reranking and citation-backed responses. This synthetic resume is solely a local installation test.",
+        )
+        with resume_path.open("rb") as handle:
+            resume_result = requests.post(
+                f"{BASE_URL}/career_mentor/analyze",
+                files={"file": (resume_path.name, handle, "application/pdf")},
+                timeout=(15, 600),
+            )
+        if resume_result.status_code != 200:
+            raise RuntimeError(
+                f"Career resume analysis failed: HTTP {resume_result.status_code}: {resume_result.text[:800]}"
+            )
+        analysis = resume_result.json().get("result")
+        if not isinstance(analysis, str) or not analysis.strip():
+            raise RuntimeError("Career resume analysis returned an empty model response.")
+        print(f"CAREER_RESUME_PASS: local Qwen3 resume analysis returned {len(analysis)} characters.")
+
+        with resume_path.open("rb") as handle:
+            skill_gap_result = requests.post(
+                f"{BASE_URL}/career_mentor/skill-gap",
+                files={"file": (resume_path.name, handle, "application/pdf")},
+                data={"job_description": "Applied AI Engineer requiring Python, RAG, LLM agents, FastAPI and Docker."},
+                timeout=(15, 600),
+            )
+        if skill_gap_result.status_code != 200:
+            raise RuntimeError(
+                f"Career skill-gap analysis failed: HTTP {skill_gap_result.status_code}: {skill_gap_result.text[:800]}"
+            )
+        gap = skill_gap_result.json().get("result")
+        if not isinstance(gap, str) or not gap.strip():
+            raise RuntimeError("Career skill-gap analysis returned an empty model response.")
+        print(f"CAREER_SKILL_GAP_PASS: local Qwen3 skill-gap analysis returned {len(gap)} characters.")
+
+        roadmap_result = requests.post(
+            f"{BASE_URL}/career_mentor/roadmap",
+            data={
+                "current_skills": "Python, RAG, FastAPI, Qdrant, BM25, LangGraph",
+                "target_role": "Applied AI Engineer",
+                "experience_years": 1,
+            },
+            timeout=(15, 600),
+        )
+        if roadmap_result.status_code != 200:
+            raise RuntimeError(
+                f"Career roadmap generation failed: HTTP {roadmap_result.status_code}: {roadmap_result.text[:800]}"
+            )
+        roadmap = roadmap_result.json().get("result")
+        if not isinstance(roadmap, str) or not roadmap.strip():
+            raise RuntimeError("Career roadmap generation returned an empty model response.")
+        print(f"CAREER_ROADMAP_PASS: local Qwen3 roadmap generation returned {len(roadmap)} characters.")
+
+    print("CAREER_FEATURES_END_TO_END_PASS: resume analysis, skill gap and roadmap verified with the local Qwen3 model.")
 
     headers = {"X-Assistant-Token": token}
     with tempfile.TemporaryDirectory(prefix="unified-ai-compose-smoke-") as temp_dir:
