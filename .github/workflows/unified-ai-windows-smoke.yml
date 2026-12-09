@@ -112,7 +112,12 @@ jobs:
           $ErrorActionPreference = 'Stop'
           Set-Location Unified-AI
           powershell -NoProfile -ExecutionPolicy Bypass -File .\start.ps1
-          if ($LASTEXITCODE -ne 0) { throw "Unified AI Windows start script failed." }
+          if ($LASTEXITCODE -ne 0) {
+            foreach ($log in @('.run\backend.out.log','.run\backend.err.log','.run\frontend.out.log','.run\frontend.err.log')) {
+              if (Test-Path $log) { Write-Host "===== $log ====="; Get-Content -LiteralPath $log -Tail 120 }
+            }
+            throw "Unified AI Windows start script failed."
+          }
 
       - name: Verify Windows app routes and optional integration behavior
         shell: powershell
