@@ -102,6 +102,7 @@ jobs:
             sleep 2
           done
           docker compose -f Unified-AI/docker-compose.yml exec -T ollama ollama pull qwen2.5-coder:3b-instruct
+          docker compose -f Unified-AI/docker-compose.yml exec -T ollama ollama pull qwen3:4b
           docker compose -f Unified-AI/docker-compose.yml exec -T ollama ollama list
 
       - name: Verify real Compose services, authenticated PDF upload and RAG answer
