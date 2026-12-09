@@ -350,7 +350,7 @@ Unified-AI/
 
 ### Windows installation and launch
 
-Requirements: Windows 10/11, PowerShell 5.1 or PowerShell 7, Python 3.11+, Docker Desktop (used only to host the Qdrant database service), and Ollama. The installer installs Ollama with the official `Ollama.Ollama` winget package when it is missing. Keep at least 12 GB free for Python/PyTorch dependencies and the configured models. The configured models are `qwen2.5-coder:3b-instruct` (Ollama), `sentence-transformers/all-MiniLM-L6-v2` (embeddings), and `BAAI/bge-reranker-base` (reranking). First installation downloads these models; later runs reuse them.
+Requirements: Windows 10/11, PowerShell 5.1 or PowerShell 7, Python 3.11+, Docker Desktop (used only to host the Qdrant database service), and Ollama. The installer installs Ollama with the official `Ollama.Ollama` winget package when it is missing. Keep at least 12 GB free for Python/PyTorch dependencies and the configured models. The configured models are `qwen2.5-coder:3b-instruct` (workspace chat and agent workflows), `qwen3:4b` (career mentor, skill-gap and roadmap), `sentence-transformers/all-MiniLM-L6-v2` (embeddings), and `BAAI/bge-reranker-base` (reranking). First installation downloads these models; later runs reuse them.
 
 From the repository root:
 
@@ -411,7 +411,7 @@ docker compose up --build -d
 
 Compose starts FastAPI, Streamlit, Qdrant, and Ollama. It configures the backend to use the Docker service addresses `http://qdrant:6333` and `http://ollama:11434`, plus a persistent named volume for SQLite databases.
 
-Pull the local fallback models after Ollama starts:
+Pull both local models after Ollama starts. Qwen 2.5 powers workspace chat and the LangGraph agent; Qwen3 powers the career mentor, skill-gap and roadmap endpoints:
 
 ```bash
 docker compose exec ollama ollama pull qwen2.5-coder:3b-instruct
