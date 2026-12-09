@@ -101,6 +101,30 @@ def main() -> None:
         )
     print("OPTIONAL_ROUTE_IMPORT_PASS: career and web-research routes load without hosted API credentials.")
 
+    web_research_response = requests.post(
+        f"{BASE_URL}/websearch/search",
+        json={"question": "This is a startup smoke test; do not perform external research."},
+        timeout=20,
+    )
+    if web_research_response.status_code != 503 or "TAVILY_AKEY" not in web_research_response.text:
+        raise RuntimeError(
+            "Unconfigured optional Tavily integration did not return the expected actionable HTTP 503. "
+            f"Received HTTP {web_research_response.status_code}: {web_research_response.text[:400]}"
+        )
+    print("OPTIONAL_TAVILY_PASS: app starts without a Tavily key and reports web research as unavailable only when invoked.")
+
+    gmail_status_response = requests.get(
+        f"{BASE_URL}/assistant/integrations/gmail/status",
+        headers={"X-Assistant-Token": token},
+        timeout=20,
+    )
+    if gmail_status_response.status_code != 200 or gmail_status_response.json().get("connected") is not False:
+        raise RuntimeError(
+            "Gmail status should report disconnected rather than break local-only startup. "
+            f"Received HTTP {gmail_status_response.status_code}: {gmail_status_response.text[:400]}"
+        )
+    print("OPTIONAL_GMAIL_PASS: application starts and reports Gmail disconnected without OAuth credentials.")
+
     with tempfile.TemporaryDirectory(prefix="unified-ai-career-smoke-") as temp_dir:
         resume_path = Path(temp_dir) / "unified-ai-career-smoke.pdf"
         create_smoke_pdf(
