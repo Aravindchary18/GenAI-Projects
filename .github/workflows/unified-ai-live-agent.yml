@@ -7,6 +7,15 @@ concurrency:
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "Unified-AI/backend/agents/**"
+      - "Unified-AI/backend/services/streaming_service.py"
+      - "Unified-AI/backend/services/assistant_llm.py"
+      - "Unified-AI/backend/services/memory_service.py"
+      - "Unified-AI/backend/mcp_server.py"
+      - "Unified-AI/scripts/verify_live_agent.py"
+      - ".github/workflows/unified-ai-live-agent.yml"
   push:
     branches: [main]
     paths:
