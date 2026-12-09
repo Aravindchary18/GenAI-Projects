@@ -420,6 +420,14 @@ docker compose exec ollama ollama pull qwen3:4b
 
 Open [http://localhost:8501](http://localhost:8501). The API health endpoint is [http://localhost:8000/](http://localhost:8000/).
 
+After the model download completes, run the end-to-end stack check from `Unified-AI/`:
+
+```powershell
+python scripts/verify_compose_stack.py
+```
+
+The check verifies FastAPI, Streamlit, Qdrant and Ollama; uploads a temporary synthetic PDF through the authenticated API; exercises embeddings, hybrid vector/BM25 retrieval, BGE reranking and a real local-model answer; then removes only that temporary PDF's Qdrant chunks. It does not send email or alter user documents.
+
 View backend logs:
 
 ```bash
